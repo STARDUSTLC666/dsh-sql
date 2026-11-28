@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.9.5 (2026-11-28)
+
+- 更新详情页现在会保留较新检查的结果，慢轮询返回时不再把版本或任务状态退回旧值。
+- Keep newer update-check results and job status when an older background request finishes later.
+
 ## 0.9.4 (2026-11-25)
 
 - SQL 连接 URI 在通用设置描述和变更响应中标记为秘密字段；旧版 Web 设置路由现在先执行宿主认证，缺失或失败时拒绝请求，再执行原有来源校验。
