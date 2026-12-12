@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.9.6 (2026-12-12)
+
+- SQLite 表列表不再误过滤 SQLiteCache、sqlite2 等用户表。表结构补齐虚拟和存储生成列，同时排除虚表的内部隐藏列。
+- List SQLite user tables such as SQLiteCache and sqlite2. Include virtual and stored generated columns in the schema without exposing hidden virtual-table columns.
+- 关闭本插件的自动检查时，同时取消排队与进行中的后台检查，忽略迟到结果。手动检查和其他插件不受影响；重启时保留完整的插件更新缓存并跳过损坏记录。
+- Cancel queued and in-flight background checks per plugin without interrupting manual checks or other plugins. Keep the complete update cache across restarts and skip malformed records.
+
 ## 0.9.5 (2026-11-28)
 
 - 更新详情页现在会保留较新检查的结果，慢轮询返回时不再把版本或任务状态退回旧值。

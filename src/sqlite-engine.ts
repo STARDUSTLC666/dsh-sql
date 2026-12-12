@@ -79,7 +79,7 @@ export class SqliteEngine implements DatabaseAdapter {
     signal?.throwIfAborted()
     const parsedSchema = parseOptionalSchema(schema)
     const master = parsedSchema !== undefined ? quoteSqliteIdentifier(parsedSchema) + '.sqlite_master' : 'sqlite_master'
-    const result = this.db.prepare("SELECT name FROM " + master + " WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<Record<string, unknown>>
+    const result = this.db.prepare("SELECT name FROM " + master + " WHERE type = 'table' AND name NOT LIKE 'sqlite!_%' ESCAPE '!' ORDER BY name").all() as Array<Record<string, unknown>>
     signal?.throwIfAborted()
     return result.map((row) => String(row.name))
   }
@@ -87,9 +87,10 @@ export class SqliteEngine implements DatabaseAdapter {
     signal?.throwIfAborted()
     const ref = parseTableRef(table, '表名')
     const schemaPrefix = ref.schema !== undefined ? quoteSqliteIdentifier(ref.schema) + '.' : ''
-    const rows = this.db.prepare('PRAGMA ' + schemaPrefix + 'table_info(' + quoteSqliteIdentifier(ref.table) + ')').all() as Array<Record<string, unknown>>
+    const rows = this.db.prepare('PRAGMA ' + schemaPrefix + 'table_xinfo(' + quoteSqliteIdentifier(ref.table) + ')').all() as Array<Record<string, unknown>>
     signal?.throwIfAborted()
-    return rows.map((row) => ({
+    // table_info omits generated columns. Only hidden=1 is absent from SELECT *.
+    return rows.filter(row => row.hidden !== 1).map((row) => ({
       name: String(row.name),
       type: String(row.type ?? ''),
       notNull: Number(row.notnull) === 1,
