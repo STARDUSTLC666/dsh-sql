@@ -2,9 +2,9 @@
 
 # SQL
 
-> **Inspect your schema first, then answer questions safely with bounded read-only queries and approval-gated writes.**
+> **Inspect the schema before turning query results into a table you can share.**
 
-Database plugin for DeepSeek Harness (`>=0.2.2-rc.3`) supporting SQLite, MySQL, and PostgreSQL with a visual live Settings panel, one-click connectivity tests, engine-level read-only guards, column redaction, and explicit write approvals.
+Connect SQLite, MySQL or PostgreSQL to DeepSeek Harness. Use read-only mode, choose columns to mask and export query results as CSV or Markdown. High-risk operations require approval of the SQL and its parameters. Requires DSH `>=0.2.2-rc.3`.
 
 [![npm](https://img.shields.io/npm/v/dsh-sql)](https://www.npmjs.com/package/dsh-sql) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-sql-downloads.svg)](https://www.npmjs.com/package/dsh-sql) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-sql-total-downloads.svg)](https://www.npmjs.com/package/dsh-sql)
 

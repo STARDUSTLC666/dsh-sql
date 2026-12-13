@@ -2,9 +2,9 @@
 
 # SQL
 
-> **先摸清表结构，再用只读查询与参数审批安全处理数据库。**
+> **先看表结构，再把查询结果整理成可分享的表格。**
 
-DeepSeek Harness（`>=0.2.2-rc.3`）多引擎数据库插件：统一支持 SQLite、MySQL 与 PostgreSQL，提供可视化热生效设置面板、一键连通性测试、引擎级只读保护、敏感列脱敏与高危写操作审批门。
+在 DeepSeek Harness 中连接 SQLite、MySQL 或 PostgreSQL。可启用只读模式，指定需要脱敏的列，再将结果导出为 CSV 或 Markdown。高风险操作需核对 SQL 和参数后审批。需要 DSH `>=0.2.2-rc.3`。
 
 [![npm](https://img.shields.io/npm/v/dsh-sql)](https://www.npmjs.com/package/dsh-sql) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-sql-downloads.svg)](https://www.npmjs.com/package/dsh-sql) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-sql-total-downloads.svg)](https://www.npmjs.com/package/dsh-sql)
 
