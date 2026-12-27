@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.9.7 (2026-12-27)
+
+- 修复 DSH 0.3.0-rc.3 启动时更新组件读取未注入的 root 导致的崩溃。服务端和网页端均兼容 Cordis 4.1 和 4.2。
+- Update the host and browser hooks to @stardustlc/dsh-updates 0.2.13 to avoid reading an undeclared root service on Cordis 4.2.
+
 ## 0.9.6 (2026-12-12)
 
 - SQLite 表列表不再误过滤 SQLiteCache、sqlite2 等用户表。表结构补齐虚拟和存储生成列，同时排除虚表的内部隐藏列。
