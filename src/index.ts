@@ -66,7 +66,7 @@ function formatApprovalTarget(connection: SqlConnectionConfig | undefined, reque
   }
   const targetDesc = connection.engine === 'sqlite'
     ? (connection.file ?? ':memory:')
-    : `${connection.host ?? 'localhost'}:${connection.port ?? (connection.engine === 'postgres' ? 5432 : 3306)}/${connection.database ?? ''}`
+    : `${connection.host ?? 'localhost'}:${connection.port ?? (connection.engine === 'postgres' ? 5432 : connection.engine === 'oracle' ? 1521 : 3306)}/${connection.database ?? ''}`
   return `目标连接：${connection.name}（${connection.engine} @ ${targetDesc}）`
 }
 
@@ -99,10 +99,12 @@ function formatApprovalParamValue(value: unknown): string {
     : text
 }
 
-/** 格式化审批卡的绑定参数清单（PostgreSQL 用 $1=...，SQLite/MySQL 用 [1]=...）。 */
+/** 格式化审批卡的绑定参数清单（PostgreSQL 用 $1=...，Oracle 用 :1=...，SQLite/MySQL 用 [1]=...）。 */
 function formatApprovalParams(params: readonly unknown[], engine: SqlConnectionConfig['engine'] | undefined): string {
   const count = Math.min(params.length, MAX_APPROVAL_PARAMS)
-  const prefix = (index: number): string => (engine === 'postgres' ? '$' + (index + 1) : '[' + (index + 1) + ']')
+  const prefix = (index: number): string => engine === 'postgres'
+    ? '$' + (index + 1)
+    : engine === 'oracle' ? ':' + (index + 1) : '[' + (index + 1) + ']'
   const shown = Array.from({ length: count }, (_, index) => prefix(index) + '=' + formatApprovalParamValue(params[index]))
   const suffix = params.length > MAX_APPROVAL_PARAMS
     ? ' …另有 ' + (params.length - MAX_APPROVAL_PARAMS) + ' 个参数'

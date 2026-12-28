@@ -427,7 +427,7 @@ test('components render cleanly across section, tab, and bundle (page & summary)
 
   env.setLocale('en-US')
   const summaryEn = env.mockReact.renderTree(h(bundle.component, { view: 'summary' }))
-  assert.match(collectText(summaryEn).join(''), /Manage SQLite, MySQL, and PostgreSQL/)
+  assert.match(collectText(summaryEn).join(''), /Manage SQLite, MySQL, PostgreSQL, and Oracle/)
 })
 
 test('optional slot injection failure does not prevent other slots from registering', () => {

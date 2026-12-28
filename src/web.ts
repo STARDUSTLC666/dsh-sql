@@ -647,7 +647,7 @@ function toPersistedConnection(
     name: resolvedNoEnv.name,
     engine: resolvedNoEnv.engine,
     host: resolvedNoEnv.host ?? 'localhost',
-    port: resolvedNoEnv.port ?? (resolvedNoEnv.engine === 'postgres' ? 5432 : 3306),
+    port: resolvedNoEnv.port ?? (resolvedNoEnv.engine === 'postgres' ? 5432 : resolvedNoEnv.engine === 'oracle' ? 1521 : 3306),
     ...(resolvedNoEnv.user ? { user: resolvedNoEnv.user } : {}),
     ...(password !== '' ? { password } : {}),
     database: resolvedNoEnv.database ?? '',

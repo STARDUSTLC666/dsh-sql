@@ -51,6 +51,9 @@ interface OracleModule {
   CLOB: number
   NCLOB: number
   BLOB: number
+  NUMBER: number
+  fetchAsString: number[]
+  fetchAsBuffer: number[]
 }
 
 let oracleModule: OracleModule | undefined
@@ -79,6 +82,20 @@ const SYSTEM_SCHEMAS = [
   'SYSBACKUP', 'SYSDG', 'SYSKM', 'SYSRAC', 'XS$NULL', 'APEX_040200', 'FLOWS_FILES',
 ]
 
+/**
+ * LOB / NUMBER fetch behaviour is configured once per module load: fetchInfo is
+ * keyed by column name, so per-execute type constants would never match. This
+ * also preserves full NUMBER precision by fetching numbers as strings.
+ */
+function applyFetchConversions(oracledb: OracleModule): void {
+  if (oracledb.fetchAsString === undefined) oracledb.fetchAsString = []
+  if (oracledb.fetchAsBuffer === undefined) oracledb.fetchAsBuffer = []
+  for (const type of [oracledb.CLOB, oracledb.NCLOB, oracledb.NUMBER]) {
+    if (!oracledb.fetchAsString.includes(type)) oracledb.fetchAsString.push(type)
+  }
+  if (!oracledb.fetchAsBuffer.includes(oracledb.BLOB)) oracledb.fetchAsBuffer.push(oracledb.BLOB)
+}
+
 function validTimeoutMs(value?: number): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
 }
@@ -92,6 +109,15 @@ function abortReason(signal: AbortSignal): unknown {
 
 function toJs(value: unknown): unknown {
   if (value === undefined) return null
+  if (value instanceof Date) return value.toISOString()
+  if (value instanceof Uint8Array) {
+    if (value.byteLength <= 256) {
+      return '0x' + Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('hex')
+    }
+    const previewLen = Math.min(64, value.byteLength)
+    const hexPrefix = Buffer.from(value.buffer, value.byteOffset, previewLen).toString('hex')
+    return '<BLOB ' + value.byteLength + ' bytes, hex: 0x' + hexPrefix + '...>'
+  }
   return value
 }
 
@@ -107,11 +133,13 @@ export class OracleAdapter implements DatabaseAdapter {
   private pool: OraclePool | undefined
   private poolPromise: Promise<OraclePool> | undefined
   constructor(private connection: SqlConnectionConfig, private readOnly = false) {}
+  // TODO(oracle): pooled connections reuse session state (NLS settings etc.); session state is not isolated per connection.
   private async getPool(): Promise<OraclePool> {
     if (this.pool !== undefined) return this.pool
     if (this.poolPromise === undefined) {
       this.poolPromise = loadOracle().then(async (oracledb) => {
         if (this.pool !== undefined) return this.pool
+        applyFetchConversions(oracledb)
         const pool = await oracledb.createPool({
           user: this.connection.user,
           password: this.connection.password,
@@ -140,14 +168,17 @@ export class OracleAdapter implements DatabaseAdapter {
     let acquired = false
     let connection: OracleConnection | undefined
     const acquire = pool.getConnection()
+    let acquireAbortListener: (() => void) | undefined
     const abortAcquire = (async (): Promise<never> => {
       if (signal === undefined) {
         await new Promise<never>(() => { }) // never resolves — no abort without a signal
       }
       await new Promise<void>((resolve) => {
-        const onAbort = (): void => resolve()
         if (signal!.aborted) resolve()
-        else signal!.addEventListener('abort', onAbort, { once: true })
+        else {
+          acquireAbortListener = (): void => resolve()
+          signal!.addEventListener('abort', acquireAbortListener, { once: true })
+        }
       })
       throw abortReason(signal!)
     })()
@@ -155,6 +186,9 @@ export class OracleAdapter implements DatabaseAdapter {
       connection = await Promise.race([acquire, abortAcquire])
       acquired = true
     } finally {
+      if (acquireAbortListener !== undefined && signal !== undefined) {
+        signal.removeEventListener('abort', acquireAbortListener)
+      }
       if (!acquired) {
         void acquire.then((conn) => void conn.close().catch(() => { })).catch(() => { })
       }
@@ -163,18 +197,39 @@ export class OracleAdapter implements DatabaseAdapter {
     const discard = (): void => {
       if (destroyed) return
       destroyed = true
-      void connection!.break?.().catch(() => { }).then(() => connection!.close().catch(() => { }))
+      // Best-effort ROLLBACK first: closing a connection with an open READ ONLY
+      // transaction would hand it back to the pool and later raise ORA-01453.
+      void (async (): Promise<void> => {
+        try {
+          await connection!.rollback()
+        } catch {
+          // ignore
+        }
+        try {
+          await connection!.break?.()
+        } catch {
+          // ignore
+        }
+        await connection!.close().catch(() => { })
+      })()
     }
+    let abortListener: (() => void) | undefined
     const aborted = new Promise<never>((_resolve, reject) => {
-      signal?.addEventListener('abort', () => {
-        discard()
-        reject(abortReason(signal!))
-      }, { once: true })
+      if (signal !== undefined) {
+        abortListener = () => {
+          discard()
+          reject(abortReason(signal!))
+        }
+        signal.addEventListener('abort', abortListener, { once: true })
+      }
     })
     try {
       signal?.throwIfAborted()
       return await Promise.race([work(connection!, discard, () => destroyed), aborted])
     } finally {
+      if (abortListener !== undefined && signal !== undefined) {
+        signal.removeEventListener('abort', abortListener)
+      }
       if (!destroyed && acquired) {
         try {
           await connection!.close()
@@ -218,13 +273,6 @@ export class OracleAdapter implements DatabaseAdapter {
   private executeOptions(extra?: Record<string, unknown>): Record<string, unknown> {
     const oracledb = oracleModule
     const options: Record<string, unknown> = { outFormat: oracledb!.OUT_FORMAT_ARRAY }
-    if (oracledb !== undefined) {
-      options.fetchInfo = {
-        [oracledb.CLOB]: { type: oracledb.STRING },
-        [oracledb.NCLOB]: { type: oracledb.STRING },
-        [oracledb.BLOB]: { type: oracledb.BUFFER },
-      }
-    }
     return { ...options, ...extra }
   }
   /** Internal helper: run one statement, return raw result. Accepts string or {sql, values}. */
@@ -324,7 +372,7 @@ export class OracleAdapter implements DatabaseAdapter {
                 JOIN all_cons_columns cc
                   ON cc.OWNER = cons.OWNER AND cc.CONSTRAINT_NAME = cons.CONSTRAINT_NAME
                 JOIN all_constraints r
-                  ON r.OWNER = cons.OWNER AND r.CONSTRAINT_NAME = cons.R_CONSTRAINT_NAME
+                  ON r.OWNER = cons.R_OWNER AND r.CONSTRAINT_NAME = cons.R_CONSTRAINT_NAME
                 JOIN all_cons_columns rc
                   ON rc.OWNER = r.OWNER AND rc.CONSTRAINT_NAME = r.CONSTRAINT_NAME
                WHERE cons.OWNER = :1 AND cons.TABLE_NAME = :2 AND cons.CONSTRAINT_TYPE = 'R'
@@ -369,20 +417,26 @@ export class OracleAdapter implements DatabaseAdapter {
     const params = options?.params
     const timeout = validTimeoutMs(options?.timeoutMs)
     return await this.withReadOnlyConnection(signal, async (connection) => {
+      // TODO(oracle): maxRows cap 100000 is hardcoded; make it configurable when a general row-limit option exists.
       const execOptions = this.executeOptions({
         maxRows: limit !== undefined && limit > 0 ? limit : 100000,
       })
       const binds = params !== undefined && params.length > 0 ? params : []
       const run = connection.execute(sql, binds, execOptions)
-      const result = timeout !== undefined
-        ? await Promise.race([
+      let result: OracleResult
+      if (timeout !== undefined) {
+        // Swallow the losing execution to avoid an unhandledRejection after break().
+        run.catch(() => { })
+        result = await Promise.race([
           run,
           new Promise<never>((_resolve, reject) => setTimeout(() => {
             void connection.break?.().catch(() => { })
             reject(new Error('Oracle query timed out after ' + timeout + ' ms.'))
           }, timeout)),
         ])
-        : await run
+      } else {
+        result = await run
+      }
       const columns = (result.metaData ?? []).map((meta) => String(meta.name))
       const rows = (result.rows ?? []).map((row) => row.map(toJs))
       return { columns, rows }
@@ -397,12 +451,26 @@ export class OracleAdapter implements DatabaseAdapter {
     if (params !== undefined && params.length > 0 && stmts.length > 1) {
       throw new Error('带参数（params）的 sql_exec 仅支持单条语句。')
     }
+    const timeout = validTimeoutMs(options?.timeoutMs)
     return await this.withSignalConnection(signal, async (connection) => {
       let total = 0
       try {
         for (const stmt of stmts) {
           signal?.throwIfAborted()
-          const result = await connection.execute(stmt, params ?? [], this.executeOptions({ autoCommit: false }))
+          const run = connection.execute(stmt, params ?? [], this.executeOptions({ autoCommit: false }))
+          let result: OracleResult
+          if (timeout !== undefined) {
+            run.catch(() => { })
+            result = await Promise.race([
+              run,
+              new Promise<never>((_resolve, reject) => setTimeout(() => {
+                void connection.break?.().catch(() => { })
+                reject(new Error('Oracle exec timed out after ' + timeout + ' ms.'))
+              }, timeout)),
+            ])
+          } else {
+            result = await run
+          }
           total += Number(result.rowsAffected ?? 0)
         }
         await connection.commit()
