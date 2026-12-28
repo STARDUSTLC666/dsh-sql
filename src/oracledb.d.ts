@@ -2,7 +2,7 @@
  * Minimal ambient declaration for node-oracledb (thin mode).
  * The full typings live in @types/oracledb; we only declare the module surface
  * consumed by oracle-adapter.ts (which owns the structural connection/pool/result
- * types) and oracledb stays an optional dependency so the plugin still loads
+ * types) and oracledb stays an optional peer so the plugin still loads
  * when it is not installed.
  */
 declare module 'oracledb' {

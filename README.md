@@ -52,7 +52,9 @@ dsh plugin --profile desktop add dsh-sql
 
 ### Oracle 连接说明
 
-选择 **Oracle**，将数据库字段填写为 `SERVICE_NAME`，默认端口为 1521。驱动使用可选依赖 `oracledb` 6.x 的 Thin 模式，无需安装 Instant Client。若安装插件时跳过了可选依赖，需补装驱动。设置页面支持简体中文、英文和俄文。
+选择 **Oracle**，将数据库字段填写为 `SERVICE_NAME`，默认端口为 1521。设置页面支持简体中文、英文和俄文。
+
+只有使用 Oracle 时才需要在运行插件的 DSH profile 中另装 `oracledb`。驱动使用 Thin 模式，无需 Instant Client。停止该 profile 后，在它的目录中运行 `pnpm add oracledb@6.10.0 --ignore-scripts`，然后重新启动。使用 pnpm 11 时，可在该 profile 的 `pnpm-workspace.yaml` 中将 `allowBuilds` 下的 `oracledb` 设为 `false`，避免后续安装再次询问。保留已有的其他配置。
 
 例如，为名为 `reports` 的连接填写 `oracle://reader@db.example.test:1521/service?sslmode=verify-full`，通过 `DSH_SQL_PASSWORD_REPORTS` 提供密码。请按实际 TCPS 监听端口调整连接串。SSL 留空或禁用时使用普通 TCP。`true`、`require`、`verify-ca` 和 `verify-full` 均使用 TCPS 并校验证书与服务器身份。仅支持单主机和服务名，不接受钱包、原始连接描述符或自定义 CA 配置。
 

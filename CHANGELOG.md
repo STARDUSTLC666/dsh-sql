@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.10.1 (2026-12-29)
+
+- 修复 pnpm 11 安装 SQL 插件或套件时因 Oracle 原生安装脚本被拒而中断的问题。Oracle 驱动改为按需安装的可选 peer，安装步骤见 README。
+- Make node-oracledb an optional peer so default DSH installs work with pnpm 11 build restrictions. Oracle users can install the Thin driver separately as documented in the README.
+
 ## 0.10.0 (2026-12-29)
 
 - 新增可选的 Oracle Thin 连接和俄语界面，感谢 [@arkudryavtsev](https://github.com/STARDUSTLC666/dsh-sql/pull/6)。当前使用模拟驱动进行回归，尚未验证真实 Oracle 实例。

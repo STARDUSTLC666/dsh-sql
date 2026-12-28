@@ -1,4 +1,5 @@
 import test from 'node:test'
+import manifest from '../package.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { setImmediate as flush, setTimeout as delay } from 'node:timers/promises'
 import { buildSqlTools, createAdapter, resolveConfig } from '../lib/index.js'
@@ -7,6 +8,13 @@ import { assertReadQuery, splitSqlStatements } from '../lib/sql-lexer.js'
 
 const config = { name: 'ora', engine: 'oracle', host: 'db.example.test', user: 'reader', database: 'service' }
 const resolve = (overrides, env = {}) => resolveConfig({ connections: [{ ...config, ...overrides }] }, env).connections[0]
+
+test('default DSH installs never pull in the Oracle driver install script', () => {
+  assert.equal(manifest.dependencies?.oracledb, undefined)
+  assert.equal(manifest.optionalDependencies?.oracledb, undefined)
+  assert.equal(manifest.peerDependencies.oracledb, '^6.9.0')
+  assert.equal(manifest.peerDependenciesMeta.oracledb.optional, true)
+})
 
 function fixture(overrides = {}) {
   const calls = []

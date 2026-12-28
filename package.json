@@ -1,6 +1,6 @@
 {
   "name": "dsh-sql",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "DeepSeek Harness 数据库插件：SQLite / MySQL / PostgreSQL / Oracle 结构探查、限流查询与写操作审批。欢迎提交 issues 和 PR。",
   "type": "module",
   "main": "lib/index.js",
@@ -85,7 +85,12 @@
   "author": "stardustlc",
   "packageManager": "pnpm@11.7.0",
   "icon": "./assets/plugin-icon.webp",
-  "optionalDependencies": {
+  "peerDependencies": {
     "oracledb": "^6.9.0"
+  },
+  "peerDependenciesMeta": {
+    "oracledb": {
+      "optional": true
+    }
   }
 }

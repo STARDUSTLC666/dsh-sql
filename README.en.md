@@ -52,7 +52,9 @@ For the web profile, replace `desktop` with `web` and restart DSH. Requires DSH 
 
 ### Connecting to Oracle
 
-Select **Oracle** and enter a `SERVICE_NAME` in the database field. The default port is 1521. The optional `oracledb` 6.x driver runs in Thin mode without Instant Client. Install the driver if you skipped optional dependencies. The settings UI supports English, Simplified Chinese and Russian.
+Select **Oracle** and enter a `SERVICE_NAME` in the database field. The default port is 1521. The settings UI supports English, Simplified Chinese and Russian.
+
+Only Oracle users need the optional `oracledb` peer. Thin mode requires no Instant Client. Stop the DSH profile, run `pnpm add oracledb@6.10.0 --ignore-scripts` in that profile directory, then restart it. For pnpm 11, set `oracledb` to `false` under `allowBuilds` in the profile’s `pnpm-workspace.yaml` to keep later installs from prompting about its native installer. Preserve the other entries.
 
 For a connection named `reports`, use `oracle://reader@db.example.test:1521/service?sslmode=verify-full` and supply the password through `DSH_SQL_PASSWORD_REPORTS`. Adjust the port to match your TCPS listener. Unset or disabled SSL uses plain TCP. The `true`, `require`, `verify-ca` and `verify-full` settings all use TCPS with certificate and server identity checks. Use a single host and service name. Wallets, raw descriptors and custom CA settings are unsupported.
 
