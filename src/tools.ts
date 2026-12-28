@@ -473,6 +473,8 @@ async function databaseSize(adapter: DatabaseAdapter, engine: string, signal?: A
     const result = await adapter.query('SELECT SUM(DATA_LENGTH + INDEX_LENGTH) FROM information_schema.tables WHERE TABLE_SCHEMA = DATABASE()', 1, signal, options)
     return Number(result.rows[0]?.[0] ?? -1)
   }
+  // Oracle schema segment allocation is not the size of the whole database.
+  if (engine === 'oracle') return -1
   const result = await adapter.query('SELECT pg_database_size(current_database())', 1, signal, options)
   return Number(result.rows[0]?.[0] ?? -1)
 }
@@ -663,7 +665,7 @@ export function buildSqlTools(
         if (bad.length > 0) {
           lines.push('', '下一步：先在 DSH「设置 → 插件 → 数据库（dsh-sql）」或 cordis.patch.yml 修好 ' + bad.join('、') + '（核对 host/port、服务是否启动、账号密码或 SQLite 文件路径），再运行 sql_list 复查。')
         } else if (rec.implicitMemoryDefault === true) {
-          lines.push('', '提示：当前尚未配置外部数据库，正在使用内置临时内存库（sqlite @ :memory:）。如需连接自己的 SQLite / MySQL / PostgreSQL，请在 DSH「设置 → 插件 → 数据库（dsh-sql）」添加 connections（保存即生效），或在 cordis.patch.yml 配置（密码可填配置项或用环境变量 DSH_SQL_PASSWORD_<连接名大写>）。')
+          lines.push('', '提示：当前尚未配置外部数据库，正在使用内置临时内存库（sqlite @ :memory:）。如需连接自己的 SQLite / MySQL / PostgreSQL / Oracle，请在 DSH「设置 → 插件 → 数据库（dsh-sql）」添加 connections（保存即生效），或在 cordis.patch.yml 配置（密码可填配置项或用环境变量 DSH_SQL_PASSWORD_<连接名大写>）。')
         }
         return [{ type: 'text', text: lines.join('\n') }]
       },
@@ -678,12 +680,12 @@ export function buildSqlTools(
   const sqlQuery: SqlToolDefinition = {
     name: 'sql_query',
     isConcurrencySafe: () => true,
-    description: '执行只读 SQL 查询（SELECT / PRAGMA / EXPLAIN / SHOW / DESCRIBE / WITH）。词法级校验按引擎处理反斜杠转义，拒绝 data-modifying CTE、SELECT INTO、FOR UPDATE/FOR SHARE、非白名单 PRAGMA 与多语句。支持 limit、参数化查询 params、敏感列脱敏（redactColumns）与 table/markdown/csv/json 格式输出。MySQL / PostgreSQL 每次查询使用独立只读事务并回滚，不受 readOnly 开关影响；PostgreSQL 还以扩展协议拒绝多命令。connection 为连接名（缺省第一个连接）。写操作请用 sql_exec。',
+    description: '执行只读 SQL 查询（SELECT / PRAGMA / EXPLAIN / SHOW / DESCRIBE / WITH）。词法级校验按引擎处理反斜杠转义，拒绝 data-modifying CTE、SELECT INTO、FOR UPDATE/FOR SHARE、非白名单 PRAGMA 与多语句。支持 limit、参数化查询 params、敏感列脱敏（redactColumns）与 table/markdown/csv/json 格式输出。MySQL / PostgreSQL / Oracle 每次查询使用独立只读事务并回滚，不受 readOnly 开关影响；PostgreSQL 还以扩展协议拒绝多命令。connection 为连接名（缺省第一个连接）。写操作请用 sql_exec。',
     parameters: compileParameters({
       sql: { type: 'string', required: true, description: '只读 SQL 语句（必填，单条）。' },
       connection: { type: 'string', description: '连接名（可选，缺省第一个连接）。' },
       limit: { type: 'integer', description: '本次最多返回行数（可选，需为 >= 1 的整数，不能超过全局 maxRows）。' },
-      params: { type: 'array', items: {}, description: '参数化查询绑定值数组（可选；SQLite/MySQL 用 ?，PostgreSQL 用 $1/$2）。' },
+      params: { type: 'array', items: {}, description: '参数化查询绑定值数组（可选；SQLite/MySQL 用 ?，PostgreSQL 用 $1/$2，Oracle 用 :1/:2）。' },
       format: { type: 'string', enum: ['table', 'markdown', 'csv', 'json'], description: '输出格式：table（默认表格）/ markdown / csv / json。markdown / csv / json 会额外返回 formatted 文本，便于展示、落盘或转存。' },
     }),
     output: {
@@ -825,7 +827,7 @@ export function buildSqlTools(
     parameters: compileParameters({
       sql: { type: 'string', required: true, description: '写操作/DDL SQL（必填）。' },
       connection: { type: 'string', description: '连接名（可选，缺省第一个连接）。' },
-      params: { type: 'array', items: {}, description: '参数化写入绑定值数组（可选；SQLite/MySQL 用 ?，PostgreSQL 用 $1/$2）。' },
+      params: { type: 'array', items: {}, description: '参数化写入绑定值数组（可选；SQLite/MySQL 用 ?，PostgreSQL 用 $1/$2，Oracle 用 :1/:2）。' },
     }),
     output: {
       schema: execSchema,
@@ -879,7 +881,7 @@ export function buildSqlTools(
       table: { type: 'string', description: '表名（可选；支持 schema.table；缺省列出全部表）。' },
       tables: { type: 'array', items: { type: 'string' }, description: '批量查看多张表结构（可选，最多 20 张；支持 schema.table，优先级低于单个 table）。' },
       connection: { type: 'string', description: '连接名（可选，缺省第一个连接）。' },
-      schema: { type: 'string', description: 'Schema 名称（可选；PostgreSQL 可按指定 schema 过滤表清单或限定表名）。' },
+      schema: { type: 'string', description: 'Schema 名称（可选；PostgreSQL / Oracle 可按指定 schema 过滤表清单或限定表名）。' },
       pattern: { type: 'string', description: '表名过滤模式（可选，不带 table 时生效；支持不区分大小写子串或 * 通配符）。' },
     }),
     output: {
@@ -970,7 +972,7 @@ export function buildSqlTools(
             return [{ type: 'text', text: '连接 ' + rec.connection + ' 中没有匹配的表（过滤条件：' + filters.join('，') + '）。' }]
           }
           if (rec.implicitMemoryDefault === true) {
-            return [{ type: 'text', text: '连接 ' + rec.connection + ' 里没有用户表（当前尚未配置外部数据库，正在使用内置临时内存库 :memory:。请在 DSH「设置 → 插件 → 数据库（dsh-sql）」添加你的 SQLite / MySQL / PostgreSQL 连接，保存即生效；或在 cordis.patch.yml 配置）。' }]
+            return [{ type: 'text', text: '连接 ' + rec.connection + ' 里没有用户表（当前尚未配置外部数据库，正在使用内置临时内存库 :memory:。请在 DSH「设置 → 插件 → 数据库（dsh-sql）」添加你的 SQLite / MySQL / PostgreSQL / Oracle 连接，保存即生效；或在 cordis.patch.yml 配置）。' }]
           }
           return [{ type: 'text', text: '连接 ' + rec.connection + ' 里没有用户表（库可能是空的，或该账号只能看到部分 Schema）。' }]
         }
@@ -1066,7 +1068,7 @@ export function buildSqlTools(
   const sqlStats: SqlToolDefinition = {
     name: 'sql_stats',
     isConcurrencySafe: () => true,
-    description: '数据库概览统计：表数量、每张表的行数与占用体积、库总体积（SQLite 按页计算，MySQL/PostgreSQL 走系统表）。connection 为连接名（缺省第一个连接）。适合在写查询前先了解数据规模。',
+    description: '数据库概览统计：表数量、每张表的行数与占用体积、库总体积（SQLite 按页计算，MySQL/PostgreSQL 走系统表，Oracle 按 USER_TABLES 估算当前用户的表行数，不提供体积）。connection 为连接名（缺省第一个连接）。适合在写查询前先了解数据规模。',
     parameters: compileParameters({
       connection: { type: 'string', description: '连接名（可选，缺省第一个连接）。' },
     }),
@@ -1126,6 +1128,14 @@ export function buildSqlTools(
             outerSignal?.throwIfAborted()
             if (signal.aborted) throw annotateError(signal.reason)
             tables.push({ name: '', error: error instanceof Error ? error.message : String(error) })
+          }
+        } else if (engine === 'oracle') {
+          const result = await guard(outerSignal, () => adapter.query(
+            'SELECT table_name, num_rows FROM user_tables ORDER BY table_name', undefined, signal, queryOptions,
+          ))
+          for (const [table, count] of result.rows) {
+            const known = count != null && Number.isSafeInteger(Number(count)) && Number(count) >= 0
+            tables.push({ name: String(table), ...(known ? { rowCount: Number(count), estimated: true } : {}) })
           }
         } else if (engine === 'postgres') {
           try {

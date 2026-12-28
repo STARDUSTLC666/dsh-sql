@@ -295,3 +295,20 @@ test('dispose 卸载全部工具与监听器', () => {
   assert.equal(registered.length, 0)
   assert.equal(listeners['tools/pre-execute'].length, 0)
 })
+
+test('Oracle 写入审批使用 :1 位置参数且隐藏 URI 凭据', async () => {
+  const { ctx, listeners } = makeFakeCtx()
+  apply(ctx, { connections: [{ name: 'prod', engine: 'oracle', url: 'oracle://reader:maskedFixture@db.example.test/service' }] })
+  try {
+    const verdict = await listeners['tools/pre-execute'][0](
+      { name: 'sql_exec', arguments: { connection: 'prod', sql: 'UPDATE T SET x=:1 WHERE id=:2', params: ['hello', 1] } },
+      async () => ({ kind: 'allow' }),
+    )
+    assert.equal(verdict.kind, 'ask')
+    assert.match(verdict.reason, /oracle @ db\.example\.test:1521\/service/)
+    assert.match(verdict.reason, /:1="hello", :2=1/)
+    assert.doesNotMatch(verdict.reason, /reader|maskedFixture|oracle:\/\//)
+  } finally {
+    for (const dispose of listeners.dispose ?? []) dispose()
+  }
+})

@@ -1,7 +1,7 @@
 {
   "name": "dsh-sql",
-  "version": "0.9.7",
-  "description": "DeepSeek Harness 数据库插件：SQLite / MySQL / PostgreSQL 结构探查、限流查询与写操作审批。欢迎提交 issues 和 PR。",
+  "version": "0.10.0",
+  "description": "DeepSeek Harness 数据库插件：SQLite / MySQL / PostgreSQL / Oracle 结构探查、限流查询与写操作审批。欢迎提交 issues 和 PR。",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -52,6 +52,7 @@
     "sqlite",
     "mysql",
     "postgresql",
+    "oracle",
     "database",
     "dsh-plugin",
     "deepseek",
@@ -66,7 +67,7 @@
   "dependencies": {
     "mysql2": "^3.11.0",
     "pg": "^8.23.0",
-    "@stardustlc/dsh-updates": "0.2.13"
+    "@stardustlc/dsh-updates": "0.2.14"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -83,5 +84,8 @@
   "homepage": "https://github.com/STARDUSTLC666/dsh-sql#readme",
   "author": "stardustlc",
   "packageManager": "pnpm@11.7.0",
-  "icon": "./assets/plugin-icon.webp"
+  "icon": "./assets/plugin-icon.webp",
+  "optionalDependencies": {
+    "oracledb": "^6.9.0"
+  }
 }

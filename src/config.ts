@@ -4,6 +4,8 @@
  * @module dsh-sql/config
  */
 
+import { isIPv6 } from 'node:net'
+
 /** 数据库连接 TLS/SSL 选项。 */
 export type SqlSslOption =
   | boolean
@@ -34,7 +36,7 @@ export const DEFAULT_REDACT_COLUMN_PATTERNS: readonly string[] = Object.freeze([
 /** 单个数据库连接（行配置）。 */
 export interface SqlConnectionConfig {
   name: string
-  engine: 'sqlite' | 'mysql' | 'postgres'
+  engine: 'sqlite' | 'mysql' | 'postgres' | 'oracle'
   file?: string
   url?: string
   host?: string
@@ -76,7 +78,7 @@ export interface ResolvedSqlConfig {
   implicitMemoryDefault?: boolean
 }
 
-const ENGINES = ['sqlite', 'mysql', 'postgres'] as const
+const ENGINES = ['sqlite', 'mysql', 'postgres', 'oracle'] as const
 const SSL_MODES = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'] as const
 const SSL_MODES_TEXT = SSL_MODES.join(' / ')
 type SqlSslMode = (typeof SSL_MODES)[number]
@@ -215,6 +217,9 @@ function parseConnectionUrl(rawUrl: string, engine: SqlConnectionConfig['engine'
   if (engine === 'mysql' && scheme !== 'mysql') {
     throw new Error('连接 ' + name + ' 为 mysql 引擎，url 必须以 mysql:// 开头。')
   }
+  if (engine === 'oracle' && scheme !== 'oracle') {
+    throw new Error('连接 ' + name + ' 为 oracle 引擎，url 必须以 oracle:// 开头。')
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     throw new Error('连接 ' + name + ' 的 url 格式无效，请使用 ' + engine + '://主机/数据库 格式。')
   }
@@ -226,6 +231,12 @@ function parseConnectionUrl(rawUrl: string, engine: SqlConnectionConfig['engine'
     throw new Error('连接 ' + name + ' 的 url 格式无效，请检查主机、端口或凭据编码。')
   }
 
+  if (engine === 'oracle') {
+    const params = [...parsed.searchParams.entries()]
+    if (!parsed.hostname || parsed.hash || params.length > 1 || params.some(([key, value]) => !/^ssl(mode)?$/i.test(key) || !value.trim())) {
+      throw new Error('Oracle URI 需要主机名，且仅支持 ssl 或 sslmode 参数。')
+    }
+  }
   const out: ParsedConnectionUrl = {}
   if (parsed.hostname !== '') {
     out.host = parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']')
@@ -253,6 +264,23 @@ function parseConnectionUrl(rawUrl: string, engine: SqlConnectionConfig['engine'
   const urlSsl = parseUrlSslParams(parsed.searchParams, name)
   if (urlSsl !== undefined) out.ssl = urlSsl
   return out
+}
+
+// Limit EZConnect to one server and SERVICE_NAME. Raw descriptors, proxy and
+// wallet options must never enter the connection string through user fields.
+export function oracleEndpoint(connection: SqlConnectionConfig): string {
+  const { host = 'localhost', port = 1521, database = '', ssl } = connection
+  const ipv6 = isIPv6(host)
+  if ((!ipv6 && !/^[a-z0-9][a-z0-9_.-]*$/i.test(host)) || !/^[a-z0-9_][a-z0-9_.-]*$/i.test(database)
+      || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Oracle 需要单个有效的主机名、端口和 SERVICE_NAME。')
+  }
+  const tcp = ssl === undefined || ssl === false || ssl === 'disable'
+  if (!tcp && ssl !== true && ssl !== 'require' && ssl !== 'verify-ca' && ssl !== 'verify-full') {
+    throw new Error('Oracle SSL 仅支持 disable 或使用系统证书的 TCPS（true / require / verify-ca / verify-full）。')
+  }
+  const target = (ipv6 ? '[' + host + ']' : host) + ':' + port + '/' + database
+  return tcp ? target : 'tcps://' + target + '?ssl_server_dn_match=yes'
 }
 
 function compileRedactRegex(pattern: string): RegExp | undefined {
@@ -361,7 +389,7 @@ export function resolveConfig(config: SqlConfig | undefined | null, env: NodeJS.
     if (seen.has(name.toLowerCase())) throw new Error('连接名重复：' + name + '。')
     seen.add(name.toLowerCase())
     const engine = raw.engine as (typeof ENGINES)[number] | undefined
-    if (!ENGINES.includes(engine as (typeof ENGINES)[number])) throw new Error('连接 ' + name + ' 的 engine 必须是 sqlite / mysql / postgres 之一。')
+    if (!ENGINES.includes(engine as (typeof ENGINES)[number])) throw new Error('连接 ' + name + ' 的 engine 必须是 sqlite / mysql / postgres / oracle 之一。')
     if (raw.readOnly !== undefined && typeof raw.readOnly !== 'boolean') {
       throw new Error('连接 ' + name + ' 的 readOnly 必须是布尔值。')
     }
@@ -386,7 +414,7 @@ export function resolveConfig(config: SqlConfig | undefined | null, env: NodeJS.
       const directPassword = typeof raw.password === 'string' ? raw.password.trim() : ''
 
       connection.host = explicitHost ?? parsedUrl?.host ?? 'localhost'
-      connection.port = explicitPort ?? parsedUrl?.port ?? (connection.engine === 'postgres' ? 5432 : 3306)
+      connection.port = explicitPort ?? parsedUrl?.port ?? (connection.engine === 'postgres' ? 5432 : connection.engine === 'oracle' ? 1521 : 3306)
       connection.user = explicitUser ?? parsedUrl?.user ?? ''
       connection.database = explicitDatabase ?? parsedUrl?.database ?? ''
       connection.password = directPassword !== ''
@@ -398,6 +426,14 @@ export function resolveConfig(config: SqlConfig | undefined | null, env: NodeJS.
     }
     if (raw.readOnly === true) connection.readOnly = true
     if (resolvedSsl !== undefined) connection.ssl = resolvedSsl
+    if (connection.engine === 'oracle') {
+      if (raw.port !== undefined && raw.port !== connection.port) throw new Error('Oracle 端口号无效。')
+      if (parsedUrl?.ssl !== undefined && parsedUrl.ssl !== false && parsedUrl.ssl !== 'disable'
+          && (explicitSsl === false || explicitSsl === 'disable')) {
+        throw new Error('Oracle URI 与 SSL 设置冲突，请确认加密模式。')
+      }
+      oracleEndpoint(connection)
+    }
     connections.push(connection)
   }
   let implicitMemoryDefault = false

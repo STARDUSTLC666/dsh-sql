@@ -7,8 +7,8 @@
  * @module dsh-sql/sql-lexer
  */
 
-/** 词法校验需要区分的三种引擎。 */
-export type SqlEngine = 'sqlite' | 'mysql' | 'postgres'
+/** 词法校验需要区分的引擎（Oracle 识别 q 引号，反斜杠按字面量处理）。 */
+export type SqlEngine = 'sqlite' | 'mysql' | 'postgres' | 'oracle'
 
 /** 写操作高危风险类型。 */
 export type WriteRiskKind = 'drop' | 'truncate' | 'delete_without_where' | 'update_without_where'
@@ -247,6 +247,20 @@ function scanSql(sql: string, engine?: SqlEngine, options?: ScanOptions): ScanRe
       continue
     }
 
+    // Oracle q'[...]' and nq'!...!' literals can contain apostrophes and
+    // semicolons. The approval summary must split exactly where exec does.
+    if (engine === 'oracle' && (ch === 'q' || ch === 'Q') && next === "'") {
+      const open = sql[i + 2]
+      if (!open || /\s/.test(open)) throw new Error('Oracle q 引号的分隔符无效。')
+      const pair: Record<string, string> = { '[': ']', '(': ')', '{': '}', '<': '>' }
+      const end = sql.indexOf((pair[open] ?? open) + "'", i + 3)
+      if (end < 0) throw new Error('Oracle q 引号未闭合。')
+      segmentHasToken = true
+      out += ' '
+      i = end + 2
+      continue
+    }
+
     if (ch === "'") {
       segmentHasToken = true
       out += ' '
@@ -424,6 +438,9 @@ function validateReadQueryPass(trimmed: string, engine?: SqlEngine, options?: Sc
   }
   const single = scan.stripped.split(';').map((part) => part.trim()).find((part) => part !== '') ?? ''
   const first = /^[a-z]+/i.exec(head)?.[0]?.toLowerCase() ?? ''
+  if (engine === 'oracle' && ((first !== 'select' && first !== 'with') || /\.\s*nextval\b/i.test(single))) {
+    throw new Error('Oracle sql_query 只接受 SELECT / WITH，不能推进序列。')
+  }
   if (first === 'pragma') {
     assertReadOnlyPragma(single)
   } else if (first === 'show') {

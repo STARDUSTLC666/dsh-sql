@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.10.0 (2026-12-29)
+
+- 新增可选的 Oracle Thin 连接和俄语界面，感谢 [@arkudryavtsev](https://github.com/STARDUSTLC666/dsh-sql/pull/6)。当前使用模拟驱动进行回归，尚未验证真实 Oracle 实例。
+- Add optional Oracle Thin support and a Russian locale. Tested with a stub driver.
+- 升级共享更新组件至 0.2.14。在支持按包名筛选的 DSH 上，周期检查只读取受管插件，减少空闲时的主线程停顿。见 [dsh-suite#3](https://github.com/STARDUSTLC666/dsh-suite/issues/3)。
+- Limit periodic update scans to managed bundles on hosts that support filtering by name.
+
 ## 0.9.7 (2026-12-27)
 
 - 修复 DSH 0.3.0-rc.3 启动时更新组件读取未注入的 root 导致的崩溃。服务端和网页端均兼容 Cordis 4.1 和 4.2。

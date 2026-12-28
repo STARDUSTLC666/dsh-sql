@@ -46,7 +46,7 @@ const CONFIG_KEYS = [
 /** 设置面板返回的单条连接脱敏视图（绝不含明文密码与原始 url）。 */
 export interface SqlSettingsConnectionView {
   name: string
-  engine: 'sqlite' | 'mysql' | 'postgres'
+  engine: 'sqlite' | 'mysql' | 'postgres' | 'oracle'
   file?: string
   host?: string
   port?: number
@@ -87,7 +87,7 @@ export type SqlSettingsTestResult =
 /** 连接保存/测试请求中的草稿连接输入。 */
 export interface SqlSettingsConnectionInput {
   name?: string
-  engine?: 'sqlite' | 'mysql' | 'postgres' | string
+  engine?: 'sqlite' | 'mysql' | 'postgres' | 'oracle' | string
   file?: string
   url?: string
   host?: string
@@ -297,7 +297,7 @@ function collectRawUrlPasswords(rawUrl: unknown, out: Set<string>): void {
 }
 
 function redactSecrets(message: string, secrets: Iterable<string>): string {
-  let safe = message.replace(/(postgres(?:ql)?|mysql):\/\/([^:@/\s]+):([^@/\s]+)@/gi, '$1://$2:***@')
+  let safe = message.replace(/(postgres(?:ql)?|mysql|oracle):\/\/([^:@/\s]+):([^@/\s]+)@/gi, '$1://$2:***@')
   const list = [...new Set([...secrets].filter((s) => typeof s === 'string' && s.length >= 3))]
     .sort((a, b) => b.length - a.length)
   for (const secret of list) {
@@ -647,7 +647,7 @@ function toPersistedConnection(
     name: resolvedNoEnv.name,
     engine: resolvedNoEnv.engine,
     host: resolvedNoEnv.host ?? 'localhost',
-    port: resolvedNoEnv.port ?? (resolvedNoEnv.engine === 'postgres' ? 5432 : 3306),
+    port: resolvedNoEnv.port ?? (resolvedNoEnv.engine === 'postgres' ? 5432 : resolvedNoEnv.engine === 'oracle' ? 1521 : 3306),
     ...(resolvedNoEnv.user ? { user: resolvedNoEnv.user } : {}),
     ...(password !== '' ? { password } : {}),
     database: resolvedNoEnv.database ?? '',
@@ -781,7 +781,7 @@ export function createSqlSettingsBackend(
           name: conn.name,
           engine: conn.engine,
           host: conn.host ?? 'localhost',
-          port: conn.port ?? (conn.engine === 'postgres' ? 5432 : 3306),
+          port: conn.port ?? (conn.engine === 'postgres' ? 5432 : conn.engine === 'oracle' ? 1521 : 3306),
           user: conn.user ?? '',
           database: conn.database ?? '',
           readOnly,

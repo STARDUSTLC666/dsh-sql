@@ -427,7 +427,7 @@ test('components render cleanly across section, tab, and bundle (page & summary)
 
   env.setLocale('en-US')
   const summaryEn = env.mockReact.renderTree(h(bundle.component, { view: 'summary' }))
-  assert.match(collectText(summaryEn).join(''), /Manage SQLite, MySQL, and PostgreSQL/)
+  assert.match(collectText(summaryEn).join(''), /Manage SQLite, MySQL, PostgreSQL, and Oracle/)
 })
 
 test('optional slot injection failure does not prevent other slots from registering', () => {
@@ -853,4 +853,20 @@ test('custom SSL CA field renders as textarea and preserves multi-line PEM round
     rejectUnauthorized: false,
     ca: updatedPem,
   })
+})
+
+test('ru-RU renders Oracle settings in Russian and zh/en remain selectable', () => {
+  const { source } = loadClientSource()
+  const env = executeClientInVm(source, { initialLocale: 'ru-RU' })
+  env.plugin.apply(env.createCtx())
+  const section = env.registeredSlots.find(s => s.meta.name === 'settings.section')
+  const bundle = env.registeredSlots.find(s => s.meta.name === 'plugins.bundle.config')
+  assert.equal(section.meta.label(), 'SQL-базы данных')
+  const h = env.mockReact.React.createElement
+  const summary = env.mockReact.renderTree(h(bundle.component, { view: 'summary' }))
+  assert.match(collectText(summary).join(''), /Управление подключениями.*Oracle/)
+  env.setLocale('en-US')
+  assert.equal(section.meta.label(), 'SQL Databases')
+  env.setLocale('zh-CN')
+  assert.equal(section.meta.label(), '数据库')
 })

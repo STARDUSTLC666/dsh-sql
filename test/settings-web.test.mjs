@@ -1088,3 +1088,17 @@ test('旧设置路由必须先通过宿主认证：伪造本机头不能读取�
   }
   assert.equal(routes.length, 0)
 })
+
+test('Oracle settings expose parsed endpoints and credential source, never the password or URI', async () => {
+  const { backend } = makeVolatileHarness({
+    connections: [{ name: 'ora', engine: 'oracle', url: 'oracle://reader:fixture%40secret@db.example.test/prod?sslmode=verify-full' }],
+  })
+  const response = await callApi(backend, 'GET')
+  assert.equal(response.status, 200)
+  assert.doesNotMatch(response.rawText, /fixture|secret@|oracle:\/\//)
+  const [row] = response.body.snapshot.connections
+  assert.equal(row.engine, 'oracle')
+  assert.equal(row.port, 1521)
+  assert.equal(row.ssl, 'verify-full')
+  assert.equal(row.passwordSource, 'config')
+})

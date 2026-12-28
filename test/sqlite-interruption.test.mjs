@@ -61,7 +61,8 @@ test('SQLite child exits after hard parent death without Windows job-object clea
     if (process.platform === 'linux') {
       // An exited orphan may briefly remain as a zombie until its new parent reaps it.
       try { if (/^\d+ \(.*\) Z /.test(await readFile('/proc/' + pid + '/stat', 'utf8'))) return false }
-      catch (error) { if (error.code === 'ENOENT') return false; throw error }
+      // The process can exit before open (ENOENT) or between open and read (ESRCH).
+      catch (error) { if (error.code === 'ENOENT' || error.code === 'ESRCH') return false; throw error }
     }
     return true
   }

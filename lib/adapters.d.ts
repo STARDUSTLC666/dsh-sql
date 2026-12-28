@@ -50,7 +50,7 @@ export interface ExecOptions {
 }
 /** 统一适配器接口。 */
 export interface DatabaseAdapter {
-    engine: 'sqlite' | 'mysql' | 'postgres';
+    engine: 'sqlite' | 'mysql' | 'postgres' | 'oracle';
     listTables(signal?: AbortSignal, schema?: string): Promise<string[]>;
     describeTable(table: string, signal?: AbortSignal): Promise<ColumnInfo[]>;
     describeTableDetail?(table: string, signal?: AbortSignal): Promise<TableSchemaDetail>;

@@ -21,172 +21,134 @@ window.__ModuleLoader__.load({
     const langListeners = new Set();
 
     const STRINGS = {
-      navTitle: ['数据库', 'SQL Databases'],
-      tabTitle: ['数据库', 'SQL'],
-      pageTitle: ['数据库', 'SQL Databases'],
-      pageSubtitle: [
-        '管理 SQLite / MySQL / PostgreSQL 连接、一键测试连通性并配置只读与脱敏护栏，保存后立即生效。',
-        'Manage SQLite, MySQL, and PostgreSQL connections, test connectivity, and configure safety guardrails live.',
-      ],
-      bundleSummary: [
-        '管理 SQLite / MySQL / PostgreSQL 连接、连通性测试与只读/脱敏护栏',
-        'Manage SQLite, MySQL, and PostgreSQL connections, connectivity tests, and safety guardrails',
-      ],
-      refresh: ['刷新', 'Refresh'],
-      refreshing: ['刷新中…', 'Refreshing…'],
-      addConnection: ['添加连接', 'Add connection'],
-      loading: ['正在读取数据库配置…', 'Loading database settings…'],
-      retry: ['重新加载', 'Retry'],
-      dismiss: ['关闭', 'Dismiss'],
-      readonlyBanner: [
-        '当前配置为只读，无法在此页面保存更改。你仍可查看连接信息并测试连通性。',
-        'Settings are currently read-only. You can still inspect connections and test connectivity.',
-      ],
-      memoryBanner: [
-        '当前使用内置 :memory: 临时内存库，点击下方「添加连接」配置自己的 SQLite / MySQL / PostgreSQL。',
-        'Currently using the built-in :memory: temporary database. Click "Add connection" below to configure your own SQLite, MySQL, or PostgreSQL database.',
-      ],
-      connectionsHeading: ['数据库连接', 'Database Connections'],
-      connectionsCount: ['个连接', 'connections'],
-      connectionCountOne: ['1 个连接', '1 connection'],
-      emptyTitle: ['尚未配置外部数据库', 'No external databases configured'],
-      emptyHint: [
-        '点击「添加连接」配置本地 SQLite 文件，或连接 MySQL / PostgreSQL 数据库（支持直接粘贴连接 URI）。',
-        'Click "Add connection" to add a local SQLite file or connect to MySQL / PostgreSQL (connection URIs supported).',
-      ],
-      badgeReadOnly: ['只读', 'Read-only'],
-      badgeSsl: ['SSL', 'SSL'],
-      badgePwdSaved: ['密码已保存', 'Password saved'],
-      badgePwdEnv: ['环境变量密码', 'Env password'],
-      badgeMemory: ['临时内存库', 'Temporary :memory:'],
-      btnTest: ['测试连接', 'Test'],
-      btnTesting: ['测试中…', 'Testing…'],
-      btnEdit: ['编辑', 'Edit'],
-      btnDelete: ['删除', 'Delete'],
-      btnConfirmDelete: ['确认删除', 'Confirm delete'],
-      btnCancel: ['取消', 'Cancel'],
-      deletePrompt: ['确定删除连接', 'Remove connection'],
-      testOk: ['连接成功', 'Connected'],
-      testFailed: ['连接失败', 'Connection failed'],
-      tablesUnit: ['张表', 'tables'],
-      tableUnitOne: ['1 张表', '1 table'],
-
-      // Add / Edit form
-      formAddTitle: ['添加数据库连接', 'Add database connection'],
-      formEditTitle: ['编辑连接', 'Edit connection'],
-      fieldName: ['连接名称', 'Connection name'],
-      fieldNamePlaceholder: ['例如：local、prod、analytics', 'e.g. local, prod, analytics'],
-      fieldEngine: ['数据库引擎', 'Engine'],
-      fieldUrl: ['连接 URI（可选）', 'Connection URI (optional)'],
-      fieldUrlPlaceholderSqlite: ['sqlite:///E:/data/app.db（也可仅填下方文件路径）', 'sqlite:///path/to/app.db (or use File path below)'],
-      fieldUrlPlaceholderMysql: ['mysql://user:pass@127.0.0.1:3306/app?sslmode=require', 'mysql://user:pass@127.0.0.1:3306/app?sslmode=require'],
-      fieldUrlPlaceholderPg: ['postgres://user:pass@db.example.com:5432/app?sslmode=verify-full', 'postgres://user:pass@db.example.com:5432/app?sslmode=verify-full'],
-      fieldUrlHint: [
-        '可直接粘贴云库连接串（支持 ?sslmode=）；同时填写下方独立字段时以独立字段为准。',
-        'Paste a full connection URI (supports ?sslmode=). Explicit fields below take precedence over URI parts.',
-      ],
-      fieldFile: ['SQLite 文件路径', 'SQLite file path'],
-      fieldFilePlaceholder: ['E:\\data\\app.db 或 :memory:', '/path/to/app.db or :memory:'],
-      fieldHost: ['主机地址 (Host)', 'Host'],
-      fieldHostPlaceholder: ['127.0.0.1 或 db.example.com', '127.0.0.1 or db.example.com'],
-      fieldPort: ['端口 (Port)', 'Port'],
-      fieldDatabase: ['数据库名 (Database)', 'Database'],
-      fieldDatabasePlaceholder: ['app', 'app'],
-      fieldUser: ['用户名 (User)', 'Username'],
-      fieldUserPlaceholder: ['readonly_user', 'readonly_user'],
-      fieldPassword: ['密码 (Password)', 'Password'],
-      pwdPlaceholderKeep: ['留空保留已存密码', 'Leave blank to keep saved password'],
-      pwdPlaceholderEnv: ['当前由环境变量提供（填写将覆盖）', 'Provided by env var (enter to override)'],
-      pwdPlaceholderNew: ['可选（推荐通过环境变量提供）', 'Optional (env var recommended)'],
-      clearPasswordLabel: ['清除已存密码', 'Clear saved password'],
-      pwdEnvHintPrefix: ['也可设置环境变量', 'Or set environment variable'],
-      pwdEnvHintSuffix: ['，无需把密码写入配置。', ' instead of storing it in config.'],
-      fieldSsl: ['TLS / SSL 模式', 'TLS / SSL mode'],
-      sslDefault: ['默认 / 关闭', 'Default / Off'],
-      sslDisable: ['disable（禁用 TLS）', 'disable (no TLS)'],
-      sslAllow: ['allow（允许非加密）', 'allow (prefer non-TLS)'],
-      sslPrefer: ['prefer（优先加密）', 'prefer (TLS if available)'],
-      sslRequire: ['require（强制加密）', 'require (TLS required)'],
-      sslVerifyCa: ['verify-ca（校验 CA 证书）', 'verify-ca (verify CA cert)'],
-      sslVerifyFull: ['verify-full（校验 CA 与主机名）', 'verify-full (verify CA & host)'],
-      sslTrue: ['启用 TLS (true)', 'Enabled (true)'],
-      sslCustom: ['自定义 TLS 对象（CA / rejectUnauthorized）', 'Custom TLS object (CA / rejectUnauthorized)'],
-      sslRejectUnauthorized: ['校验证书合法性 (rejectUnauthorized)', 'Verify server certificate (rejectUnauthorized)'],
-      sslCaLabel: ['CA 证书路径或 PEM 原文（可选）', 'CA certificate path or PEM text (optional)'],
-      sslCaPlaceholder: ['/path/to/ca.pem 或 -----BEGIN CERTIFICATE-----', '/path/to/ca.pem or -----BEGIN CERTIFICATE-----'],
-      fieldConnReadOnly: ['仅限只读查询（禁用此连接的 sql_exec）', 'Read-only connection (disable sql_exec on this connection)'],
-      btnTestDraft: ['测试草稿连接', 'Test draft'],
-      btnSaveConn: ['保存连接', 'Save connection'],
-      btnSaving: ['正在保存…', 'Saving…'],
-
-      // Guardrails
-      guardrailsHeading: ['安全护栏', 'Safety Guardrails'],
-      guardrailsSubtitle: [
-        '控制全局只读锁、写操作审批、查询行数/超时上限与敏感列脱敏，保存后热更新生效。',
-        'Control global read-only lock, write approval, row and timeout limits, and sensitive column masking live.',
-      ],
-      grReadOnly: ['全局只读模式', 'Global read-only mode'],
-      grReadOnlyDesc: [
-        '开启后禁用所有连接的 sql_exec 写操作（适合纯只读分析场景）。',
-        'Disable sql_exec write operations across every connection.',
-      ],
-      grWriteApproval: ['写操作审批门', 'Write approval gate'],
-      grWriteApprovalDesc: [
-        '执行写入或 DDL 前弹出审批卡并标注高危语句（DROP / TRUNCATE / 无 WHERE 更新删除）。',
-        'Require interactive approval with risk warnings before writes or DDL.',
-      ],
-      grWriteApprovalWarn: [
-        '当前允许不经审批直接执行写操作，请确认仅在受控测试环境使用。',
-        'Writes can run without approval while both global read-only and write approval are off.',
-      ],
-      grMaxRows: ['单次最大行数', 'Max rows per query'],
-      grMaxRowsHint: ['范围 1–10000（默认 1000）', 'Range 1–10000 (default 1000)'],
-      grQueryTimeout: ['查询超时 (ms)', 'Query timeout (ms)'],
-      grQueryTimeoutHint: ['范围 5000–600000（默认 60000）', 'Range 5000–600000 (default 60000)'],
-      grExecTimeout: ['写操作超时 (ms)', 'Write timeout (ms)'],
-      grExecTimeoutHint: ['范围 5000–600000（默认 120000）', 'Range 5000–600000 (default 120000)'],
-      grRedactMode: ['敏感列脱敏 (redactColumns)', 'Sensitive column redaction'],
-      grRedactOff: ['关闭', 'Off'],
-      grRedactBuiltin: ['启用内置 12 条敏感列规则', 'Enable built-in 12 sensitive column rules'],
-      grRedactCustom: ['自定义列名或 /正则/', 'Custom column substrings or /regex/'],
-      grRedactBuiltinHint: [
-        '内置匹配列名：',
-        'Built-in column substrings: ',
-      ],
-      grRedactCustomLabel: ['脱敏规则（每行一条）', 'Redaction patterns (one per line)'],
-      grRedactCustomPlaceholder: ['phone\nid_card\n/^secret_/i', 'phone\nssn\n/^secret_/i'],
-      grRedactCustomHint: [
-        '普通文本按列名不区分大小写子串匹配；/pattern/ 或 /pattern/iu 按正则匹配。命中单元格显示为 [REDACTED]。',
-        'Plain text matches column names case-insensitively; /pattern/ or /pattern/iu uses RegExp. Matched non-null cells display as [REDACTED].',
-      ],
-      unsavedBadge: ['有未保存更改', 'Unsaved changes'],
-      btnReset: ['还原', 'Reset'],
-      btnSaveGuardrails: ['保存安全设置', 'Save guardrails'],
-
-      // Notices & errors
-      noticeConnSaved: ['连接已保存并即时生效。', 'Connection saved and applied live.'],
-      noticeConnRemoved: ['连接已删除。', 'Connection removed.'],
-      noticeGuardrailsSaved: ['安全护栏设置已保存并即时生效。', 'Safety guardrails saved and applied live.'],
-      errLoad: ['无法读取数据库设置。请确认 DSH 正在运行后重试。', 'Unable to load database settings. Make sure DSH is running and retry.'],
-      errSession: ['DSH 会话已失效，请刷新页面后重试。', 'DSH session expired. Reload the page and retry.'],
-      errReadonly: ['当前配置为只读，无法保存修改。', 'Settings are read-only and cannot be modified.'],
-      errConflict: ['配置已被其他窗口修改，请刷新最新配置后再保存。', 'Settings changed elsewhere. Refresh to load the latest revision before saving.'],
-      errNotFound: ['未找到该连接，请刷新列表。', 'Connection not found. Refresh the list.'],
-      errRequestFailed: ['操作失败，请稍后重试。', 'Request failed. Please try again.'],
-      errNameRequired: ['请填写连接名称。', 'Enter a connection name.'],
-      errSqliteTarget: ['请填写 SQLite 文件路径（如 :memory:）或连接 URI。', 'Enter a SQLite file path (e.g. :memory:) or connection URI.'],
-      errRemoteTarget: ['请填写连接 URI，或提供数据库名与主机信息。', 'Enter a connection URI, or provide host and database details.'],
-      errPortRange: ['端口必须是 1–65535 之间的整数。', 'Port must be an integer between 1 and 65535.'],
-      errMaxRowsRange: ['最大行数必须是 1–10000 之间的整数。', 'Max rows must be an integer between 1 and 10000.'],
-      errQueryTimeoutRange: ['查询超时必须是 5000–600000 之间的整数（毫秒）。', 'Query timeout must be an integer between 5000 and 600000 ms.'],
-      errExecTimeoutRange: ['写操作超时必须是 5000–600000 之间的整数（毫秒）。', 'Write timeout must be an integer between 5000 and 600000 ms.'],
-      errRedactCustomEmpty: ['自定义脱敏模式至少需要填写一条规则，或切换为「关闭」。', 'Enter at least one pattern for custom redaction, or switch to Off.'],
+      "navTitle": ["数据库", "SQL Databases", "SQL-базы данных"],
+      "tabTitle": ["数据库", "SQL", "SQL"],
+      "pageTitle": ["数据库", "SQL Databases", "SQL-базы данных"],
+      "pageSubtitle": ["管理 SQLite / MySQL / PostgreSQL / Oracle 连接、一键测试连通性并配置只读与脱敏护栏，保存后立即生效。", "Manage SQLite, MySQL, PostgreSQL, and Oracle connections, test connectivity, and configure safety guardrails live.", "Управление подключениями SQLite, MySQL, PostgreSQL и Oracle, проверка связи и настройка защитных ограничений — изменения применяются сразу."],
+      "bundleSummary": ["管理 SQLite / MySQL / PostgreSQL / Oracle 连接、连通性测试与只读/脱敏护栏", "Manage SQLite, MySQL, PostgreSQL, and Oracle connections, connectivity tests, and safety guardrails", "Управление подключениями SQLite, MySQL, PostgreSQL и Oracle, проверка связи и защитные ограничения"],
+      "refresh": ["刷新", "Refresh", "Обновить"],
+      "refreshing": ["刷新中…", "Refreshing…", "Обновление…"],
+      "addConnection": ["添加连接", "Add connection", "Добавить подключение"],
+      "loading": ["正在读取数据库配置…", "Loading database settings…", "Загрузка настроек баз данных…"],
+      "retry": ["重新加载", "Retry", "Повторить"],
+      "dismiss": ["关闭", "Dismiss", "Скрыть"],
+      "readonlyBanner": ["当前配置为只读，无法在此页面保存更改。你仍可查看连接信息并测试连通性。", "Settings are currently read-only. You can still inspect connections and test connectivity.", "Настройки сейчас доступны только для чтения. Подключения можно просматривать и проверять связь."],
+      "memoryBanner": ["当前使用内置 :memory: 临时内存库，点击下方「添加连接」配置自己的 SQLite / MySQL / PostgreSQL / Oracle。", "Currently using the built-in :memory: temporary database. Click \"Add connection\" below to configure your own SQLite, MySQL, PostgreSQL, or Oracle database.", "Сейчас используется встроенная временная база :memory:. Нажмите «Добавить подключение» ниже, чтобы настроить свою базу SQLite, MySQL, PostgreSQL или Oracle."],
+      "connectionsHeading": ["数据库连接", "Database Connections", "Подключения к базам данных"],
+      "connectionsCount": ["个连接", "connections", "подключений"],
+      "connectionCountOne": ["1 个连接", "1 connection", "1 подключение"],
+      "emptyTitle": ["尚未配置外部数据库", "No external databases configured", "Внешние базы данных не настроены"],
+      "emptyHint": ["点击「添加连接」配置本地 SQLite 文件，或连接 MySQL / PostgreSQL / Oracle 数据库（支持直接粘贴连接 URI）。", "Click \"Add connection\" to add a local SQLite file or connect to MySQL / PostgreSQL / Oracle (connection URIs supported).", "Нажмите «Добавить подключение», чтобы добавить локальный файл SQLite или подключиться к MySQL / PostgreSQL / Oracle (поддерживаются URI подключения)."],
+      "badgeReadOnly": ["只读", "Read-only", "Только чтение"],
+      "badgeSsl": ["SSL", "SSL", "SSL"],
+      "badgePwdSaved": ["密码已保存", "Password saved", "Пароль сохранён"],
+      "badgePwdEnv": ["环境变量密码", "Env password", "Пароль из env"],
+      "badgeMemory": ["临时内存库", "Temporary :memory:", "Временная :memory:"],
+      "btnTest": ["测试连接", "Test", "Тест"],
+      "btnTesting": ["测试中…", "Testing…", "Проверка…"],
+      "btnEdit": ["编辑", "Edit", "Изменить"],
+      "btnDelete": ["删除", "Delete", "Удалить"],
+      "btnConfirmDelete": ["确认删除", "Confirm delete", "Подтвердите удаление"],
+      "btnCancel": ["取消", "Cancel", "Отмена"],
+      "deletePrompt": ["确定删除连接", "Remove connection", "Удалить подключение"],
+      "testOk": ["连接成功", "Connected", "Подключено"],
+      "testFailed": ["连接失败", "Connection failed", "Не удалось подключиться"],
+      "tablesUnit": ["张表", "tables", "таблиц"],
+      "tableUnitOne": ["1 张表", "1 table", "1 таблица"],
+      "formAddTitle": ["添加数据库连接", "Add database connection", "Добавить подключение к базе"],
+      "formEditTitle": ["编辑连接", "Edit connection", "Изменить подключение"],
+      "fieldName": ["连接名称", "Connection name", "Название подключения"],
+      "fieldNamePlaceholder": ["例如：local、prod、analytics", "e.g. local, prod, analytics", "например: local, prod, analytics"],
+      "fieldEngine": ["数据库引擎", "Engine", "Движок"],
+      "fieldUrl": ["连接 URI（可选）", "Connection URI (optional)", "URI подключения (необязательно)"],
+      "fieldUrlPlaceholderSqlite": ["sqlite:///E:/data/app.db（也可仅填下方文件路径）", "sqlite:///path/to/app.db (or use File path below)", "sqlite:///path/to/app.db (или укажите путь к файлу ниже)"],
+      "fieldUrlPlaceholderMysql": ["mysql://user:pass@127.0.0.1:3306/app?sslmode=require", "mysql://user:pass@127.0.0.1:3306/app?sslmode=require", "mysql://user:pass@127.0.0.1:3306/app?sslmode=require"],
+      "fieldUrlPlaceholderPg": ["postgres://user:pass@db.example.com:5432/app?sslmode=verify-full", "postgres://user:pass@db.example.com:5432/app?sslmode=verify-full", "postgres://user:pass@db.example.com:5432/app?sslmode=verify-full"],
+      "fieldUrlPlaceholderOracle": ["oracle://user@db.example.com:1521/SERVICE?sslmode=verify-full", "oracle://user@db.example.com:1521/SERVICE?sslmode=verify-full", "oracle://user@db.example.com:1521/SERVICE?sslmode=verify-full"],
+      "fieldUrlHint": ["可直接粘贴云库连接串（支持 ?sslmode=）；同时填写下方独立字段时以独立字段为准。", "Paste a full connection URI (supports ?sslmode=). Explicit fields below take precedence over URI parts.", "Вставьте полный URI подключения (поддерживается ?sslmode=). Явно заданные поля ниже имеют приоритет над частями URI."],
+      "fieldFile": ["SQLite 文件路径", "SQLite file path", "Путь к файлу SQLite"],
+      "fieldFilePlaceholder": ["E:\\data\\app.db 或 :memory:", "/path/to/app.db or :memory:", "/path/to/app.db или :memory:"],
+      "fieldHost": ["主机地址 (Host)", "Host", "Хост"],
+      "fieldHostPlaceholder": ["127.0.0.1 或 db.example.com", "127.0.0.1 or db.example.com", "127.0.0.1 или db.example.com"],
+      "fieldPort": ["端口 (Port)", "Port", "Порт"],
+      "fieldDatabase": ["数据库名 (Database)", "Database", "База данных"],
+      "fieldDatabasePlaceholder": ["app", "app", "app"],
+      "fieldDatabaseService": ["服务名 (SERVICE_NAME)", "Database (SERVICE_NAME)", "База данных (SERVICE_NAME)"],
+      "fieldDatabaseServicePlaceholder": ["ORCLPDB1", "ORCLPDB1", "ORCLPDB1"],
+      "fieldUser": ["用户名 (User)", "Username", "Имя пользователя"],
+      "fieldUserPlaceholder": ["readonly_user", "readonly_user", "readonly_user"],
+      "fieldPassword": ["密码 (Password)", "Password", "Пароль"],
+      "pwdPlaceholderKeep": ["留空保留已存密码", "Leave blank to keep saved password", "Оставьте пустым, чтобы сохранить текущий пароль"],
+      "pwdPlaceholderEnv": ["当前由环境变量提供（填写将覆盖）", "Provided by env var (enter to override)", "Задаётся переменной окружения (введите, чтобы переопределить)"],
+      "pwdPlaceholderNew": ["可选（推荐通过环境变量提供）", "Optional (env var recommended)", "Необязательно (рекомендуется переменная окружения)"],
+      "clearPasswordLabel": ["清除已存密码", "Clear saved password", "Очистить сохранённый пароль"],
+      "pwdEnvHintPrefix": ["也可设置环境变量", "Or set environment variable", "Или задайте переменную окружения"],
+      "pwdEnvHintSuffix": ["，无需把密码写入配置。", " instead of storing it in config.", " вместо хранения в конфиге."],
+      "fieldSsl": ["TLS / SSL 模式", "TLS / SSL mode", "Режим TLS / SSL"],
+      "sslDefault": ["默认 / 关闭", "Default / Off", "По умолчанию / выкл"],
+      "sslDisable": ["disable（禁用 TLS）", "disable (no TLS)", "disable (без TLS)"],
+      "sslAllow": ["allow（允许非加密）", "allow (prefer non-TLS)", "allow (предпочесть без TLS)"],
+      "sslPrefer": ["prefer（优先加密）", "prefer (TLS if available)", "prefer (TLS, если доступен)"],
+      "sslRequire": ["require（强制加密）", "require (TLS required)", "require (TLS обязателен)"],
+      "sslVerifyCa": ["verify-ca（校验 CA 证书）", "verify-ca (verify CA cert)", "verify-ca (проверять сертификат CA)"],
+      "sslVerifyFull": ["verify-full（校验 CA 与主机名）", "verify-full (verify CA & host)", "verify-full (проверять CA и хост)"],
+      "sslTrue": ["启用 TLS (true)", "Enabled (true)", "Включено (true)"],
+      "sslCustom": ["自定义 TLS 对象（CA / rejectUnauthorized）", "Custom TLS object (CA / rejectUnauthorized)", "Свой объект TLS (CA / rejectUnauthorized)"],
+      "sslRejectUnauthorized": ["校验证书合法性 (rejectUnauthorized)", "Verify server certificate (rejectUnauthorized)", "Проверять сертификат сервера (rejectUnauthorized)"],
+      "sslCaLabel": ["CA 证书路径或 PEM 原文（可选）", "CA certificate path or PEM text (optional)", "Путь к сертификату CA или текст PEM (необязательно)"],
+      "sslCaPlaceholder": ["/path/to/ca.pem 或 -----BEGIN CERTIFICATE-----", "/path/to/ca.pem or -----BEGIN CERTIFICATE-----", "/path/to/ca.pem или -----BEGIN CERTIFICATE-----"],
+      "fieldConnReadOnly": ["仅限只读查询（禁用此连接的 sql_exec）", "Read-only connection (disable sql_exec on this connection)", "Подключение только для чтения (отключить sql_exec для него)"],
+      "btnTestDraft": ["测试草稿连接", "Test draft", "Проверить черновик"],
+      "btnSaveConn": ["保存连接", "Save connection", "Сохранить подключение"],
+      "btnSaving": ["正在保存…", "Saving…", "Сохранение…"],
+      "guardrailsHeading": ["安全护栏", "Safety Guardrails", "Защитные ограничения"],
+      "guardrailsSubtitle": ["控制全局只读锁、写操作审批、查询行数/超时上限与敏感列脱敏，保存后热更新生效。", "Control global read-only lock, write approval, row and timeout limits, and sensitive column masking live.", "Управление глобальным режимом «только чтение», одобрением записи, лимитами строк и таймаутов и маскировкой чувствительных столбцов — на лету."],
+      "grReadOnly": ["全局只读模式", "Global read-only mode", "Глобальный режим «только чтение»"],
+      "grReadOnlyDesc": ["开启后禁用所有连接的 sql_exec 写操作（适合纯只读分析场景）。", "Disable sql_exec write operations across every connection.", "Запрещает операции записи через sql_exec во всех подключениях."],
+      "grWriteApproval": ["写操作审批门", "Write approval gate", "Шлюз одобрения записей"],
+      "grWriteApprovalDesc": ["执行写入或 DDL 前弹出审批卡并标注高危语句（DROP / TRUNCATE / 无 WHERE 更新删除）。", "Require interactive approval with risk warnings before writes or DDL.", "Требовать интерактивного одобрения с предупреждениями о рисках перед записью или DDL."],
+      "grWriteApprovalWarn": ["当前允许不经审批直接执行写操作，请确认仅在受控测试环境使用。", "Writes can run without approval while both global read-only and write approval are off.", "Записи могут выполняться без одобрения, пока выключены и глобальный режим «только чтение», и одобрение записи."],
+      "grMaxRows": ["单次最大行数", "Max rows per query", "Максимум строк на запрос"],
+      "grMaxRowsHint": ["范围 1–10000（默认 1000）", "Range 1–10000 (default 1000)", "Диапазон 1–10000 (по умолчанию 1000)"],
+      "grQueryTimeout": ["查询超时 (ms)", "Query timeout (ms)", "Тайм-аут запроса (мс)"],
+      "grQueryTimeoutHint": ["范围 5000–600000（默认 60000）", "Range 5000–600000 (default 60000)", "Диапазон 5000–600000 (по умолчанию 60000)"],
+      "grExecTimeout": ["写操作超时 (ms)", "Write timeout (ms)", "Тайм-аут записи (мс)"],
+      "grExecTimeoutHint": ["范围 5000–600000（默认 120000）", "Range 5000–600000 (default 120000)", "Диапазон 5000–600000 (по умолчанию 120000)"],
+      "grRedactMode": ["敏感列脱敏 (redactColumns)", "Sensitive column redaction", "Маскирование чувствительных колонок"],
+      "grRedactOff": ["关闭", "Off", "Выкл"],
+      "grRedactBuiltin": ["启用内置 12 条敏感列规则", "Enable built-in 12 sensitive column rules", "Включить 12 встроенных правил чувствительных колонок"],
+      "grRedactCustom": ["自定义列名或 /正则/", "Custom column substrings or /regex/", "Свои подстроки колонок или /regex/"],
+      "grRedactBuiltinHint": ["内置匹配列名：", "Built-in column substrings: ", "Встроенные подстроки столбцов: "],
+      "grRedactCustomLabel": ["脱敏规则（每行一条）", "Redaction patterns (one per line)", "Шаблоны маскирования (по одному в строке)"],
+      "grRedactCustomPlaceholder": ["phone\nid_card\n/^secret_/i", "phone\nssn\n/^secret_/i", "phone\nssn\n/^secret_/i"],
+      "grRedactCustomHint": ["普通文本按列名不区分大小写子串匹配；/pattern/ 或 /pattern/iu 按正则匹配。命中单元格显示为 [REDACTED]。", "Plain text matches column names case-insensitively; /pattern/ or /pattern/iu uses RegExp. Matched non-null cells display as [REDACTED].", "Обычный текст ищет подстроку в имени столбца без учёта регистра; /pattern/ или /pattern/iu — регулярное выражение. Ненулевые совпавшие ячейки показываются как [REDACTED]."],
+      "unsavedBadge": ["有未保存更改", "Unsaved changes", "Несохранённые изменения"],
+      "btnReset": ["还原", "Reset", "Сбросить"],
+      "btnSaveGuardrails": ["保存安全设置", "Save guardrails", "Сохранить ограничения"],
+      "noticeConnSaved": ["连接已保存并即时生效。", "Connection saved and applied live.", "Подключение сохранено и применено на лету."],
+      "noticeConnRemoved": ["连接已删除。", "Connection removed.", "Подключение удалено."],
+      "noticeGuardrailsSaved": ["安全护栏设置已保存并即时生效。", "Safety guardrails saved and applied live.", "Защитные ограничения сохранены и применены на лету."],
+      "errLoad": ["无法读取数据库设置。请确认 DSH 正在运行后重试。", "Unable to load database settings. Make sure DSH is running and retry.", "Не удалось загрузить настройки баз данных. Убедитесь, что DSH запущен, и повторите."],
+      "errSession": ["DSH 会话已失效，请刷新页面后重试。", "DSH session expired. Reload the page and retry.", "Сессия DSH истекла. Обновите страницу и повторите."],
+      "errReadonly": ["当前配置为只读，无法保存修改。", "Settings are read-only and cannot be modified.", "Настройки доступны только для чтения и не могут быть изменены."],
+      "errConflict": ["配置已被其他窗口修改，请刷新最新配置后再保存。", "Settings changed elsewhere. Refresh to load the latest revision before saving.", "Настройки изменены в другом месте. Обновите, чтобы загрузить последнюю версию перед сохранением."],
+      "errNotFound": ["未找到该连接，请刷新列表。", "Connection not found. Refresh the list.", "Подключение не найдено. Обновите список."],
+      "errRequestFailed": ["操作失败，请稍后重试。", "Request failed. Please try again.", "Запрос не удался. Попробуйте ещё раз."],
+      "errNameRequired": ["请填写连接名称。", "Enter a connection name.", "Укажите название подключения."],
+      "errSqliteTarget": ["请填写 SQLite 文件路径（如 :memory:）或连接 URI。", "Enter a SQLite file path (e.g. :memory:) or connection URI.", "Укажите путь к файлу SQLite (например, :memory:) или URI подключения."],
+      "errRemoteTarget": ["请填写连接 URI，或提供数据库名与主机信息。", "Enter a connection URI, or provide host and database details.", "Укажите URI подключения либо заполните хост и базу данных."],
+      "errPortRange": ["端口必须是 1–65535 之间的整数。", "Port must be an integer between 1 and 65535.", "Порт должен быть целым числом от 1 до 65535."],
+      "errMaxRowsRange": ["最大行数必须是 1–10000 之间的整数。", "Max rows must be an integer between 1 and 10000.", "Максимум строк должен быть целым числом от 1 до 10000."],
+      "errQueryTimeoutRange": ["查询超时必须是 5000–600000 之间的整数（毫秒）。", "Query timeout must be an integer between 5000 and 600000 ms.", "Тайм-аут запроса должен быть целым числом от 5000 до 600000 мс."],
+      "errExecTimeoutRange": ["写操作超时必须是 5000–600000 之间的整数（毫秒）。", "Write timeout must be an integer between 5000 and 600000 ms.", "Тайм-аут записи должен быть целым числом от 5000 до 600000 мс."],
+      "errRedactCustomEmpty": ["自定义脱敏模式至少需要填写一条规则，或切换为「关闭」。", "Enter at least one pattern for custom redaction, or switch to Off.", "Введите хотя бы один шаблон для своего маскирования или переключитесь в «Выкл»."],
     };
 
     function textFor(key, lang) {
       const entry = STRINGS[key];
       if (!entry) return key;
-      return entry[lang === 'en' ? 1 : 0];
+      const index = lang === 'en' ? 1 : lang === 'ru' ? 2 : 0;
+      return entry[index] ?? entry[1] ?? entry[0];
     }
 
     function readLocale(ctx) {
@@ -194,7 +156,12 @@ window.__ModuleLoader__.load({
         const service = (ctx && typeof ctx.get === 'function' ? ctx.get('locale') : null) || (ctx && ctx.locale);
         const snap = service && typeof service.getSnapshot === 'function' ? service.getSnapshot() : null;
         const raw = (snap && snap.active) || (service && (service.active || service.locale));
-        if (raw) return String(raw).toLowerCase().startsWith('en') ? 'en' : 'zh';
+        if (raw) {
+          const tag = String(raw).toLowerCase();
+          if (tag.startsWith('en')) return 'en';
+          if (tag.startsWith('ru')) return 'ru';
+          return 'zh';
+        }
       } catch {
         // Fallback to cached language
       }
@@ -220,6 +187,7 @@ window.__ModuleLoader__.load({
     function engineLabel(engine) {
       if (engine === 'mysql') return 'MySQL';
       if (engine === 'postgres') return 'PostgreSQL';
+      if (engine === 'oracle') return 'Oracle';
       return 'SQLite';
     }
 
@@ -336,7 +304,7 @@ window.__ModuleLoader__.load({
       const name = String(draft.name || '').trim();
       if (!name) return { error: t('errNameRequired') };
 
-      const engine = draft.engine === 'mysql' || draft.engine === 'postgres' ? draft.engine : 'sqlite';
+      const engine = draft.engine === 'mysql' || draft.engine === 'postgres' || draft.engine === 'oracle' ? draft.engine : 'sqlite';
       const url = String(draft.url || '').trim();
       const conn = {
         name,
@@ -484,7 +452,7 @@ window.__ModuleLoader__.load({
         let message = data.error || '';
         if (data.code === 'conflict') message = t('errConflict');
         else if (data.code === 'readonly') message = t('errReadonly');
-        else if (data.code === 'not_found' && lang === 'en') message = t('errNotFound');
+        else if (data.code === 'not_found' && lang !== 'zh') message = t('errNotFound');
         if (!message) message = t('errRequestFailed');
         const err = new Error(message);
         err.code = data.code;
@@ -780,6 +748,11 @@ window.__ModuleLoader__.load({
   color: var(--sql-accent);
   border-color: color-mix(in srgb, var(--sql-accent) 35%, transparent);
   background: color-mix(in srgb, var(--sql-accent) 12%, transparent);
+}
+.dsh-sql-pill.is-oracle {
+  color: #c74634;
+  border-color: color-mix(in srgb, #c74634 32%, transparent);
+  background: color-mix(in srgb, #c74634 12%, transparent);
 }
 .dsh-sql-pill.is-warn {
   color: var(--sql-warning);
@@ -1364,12 +1337,16 @@ window.__ModuleLoader__.load({
       function renderConnectionForm() {
         if (!formOpen) return null;
         const isSqlite = connDraft.engine === 'sqlite';
-        const portPlaceholder = connDraft.engine === 'mysql' ? '3306' : '5432';
+        const portPlaceholder = connDraft.engine === 'mysql' ? '3306' : connDraft.engine === 'oracle' ? '1521' : '5432';
         const urlPlaceholder = isSqlite
           ? t('fieldUrlPlaceholderSqlite')
           : connDraft.engine === 'mysql'
             ? t('fieldUrlPlaceholderMysql')
-            : t('fieldUrlPlaceholderPg');
+            : connDraft.engine === 'oracle'
+              ? t('fieldUrlPlaceholderOracle')
+              : t('fieldUrlPlaceholderPg');
+        const databaseLabel = connDraft.engine === 'oracle' ? t('fieldDatabaseService') : t('fieldDatabase');
+        const databasePlaceholder = connDraft.engine === 'oracle' ? t('fieldDatabaseServicePlaceholder') : t('fieldDatabasePlaceholder');
         const showClearPassword = Boolean(editingOriginalName) && editingPasswordSource === 'config';
         const passwordPlaceholder = editingOriginalName
           ? (editingPasswordSource === 'config'
@@ -1430,7 +1407,8 @@ window.__ModuleLoader__.load({
                 },
                 h('option', { value: 'sqlite' }, 'SQLite'),
                 h('option', { value: 'mysql' }, 'MySQL'),
-                h('option', { value: 'postgres' }, 'PostgreSQL')
+                h('option', { value: 'postgres' }, 'PostgreSQL'),
+                h('option', { value: 'oracle' }, 'Oracle')
               )
             )
           ),
@@ -1500,12 +1478,12 @@ window.__ModuleLoader__.load({
                   h(
                     'label',
                     { className: 'dsh-sql-field' },
-                    h('span', { className: 'dsh-sql-label' }, t('fieldDatabase')),
+                    h('span', { className: 'dsh-sql-label' }, databaseLabel),
                     h('input', {
                       type: 'text',
                       className: 'dsh-sql-input dsh-sql-mono',
                       value: connDraft.database,
-                      placeholder: t('fieldDatabasePlaceholder'),
+                      placeholder: databasePlaceholder,
                       disabled: !!busy,
                       onChange: e => updateConnField('database', e.target.value),
                     })
@@ -1584,16 +1562,16 @@ window.__ModuleLoader__.load({
                     },
                     h('option', { value: '' }, t('sslDefault')),
                     h('option', { value: 'disable' }, t('sslDisable')),
-                    h('option', { value: 'allow' }, t('sslAllow')),
-                    h('option', { value: 'prefer' }, t('sslPrefer')),
+                    connDraft.engine === 'oracle' ? null : h('option', { value: 'allow' }, t('sslAllow')),
+                    connDraft.engine === 'oracle' ? null : h('option', { value: 'prefer' }, t('sslPrefer')),
                     h('option', { value: 'require' }, t('sslRequire')),
                     h('option', { value: 'verify-ca' }, t('sslVerifyCa')),
                     h('option', { value: 'verify-full' }, t('sslVerifyFull')),
                     connDraft.sslMode === 'true' ? h('option', { value: 'true' }, t('sslTrue')) : null,
-                    h('option', { value: 'custom' }, t('sslCustom'))
+                    connDraft.engine === 'oracle' ? null : h('option', { value: 'custom' }, t('sslCustom'))
                   )
                 ),
-                connDraft.sslMode === 'custom'
+                connDraft.engine !== 'oracle' && connDraft.sslMode === 'custom'
                   ? h(
                       'div',
                       { className: 'dsh-sql-list' },

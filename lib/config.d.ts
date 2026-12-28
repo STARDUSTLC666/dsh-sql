@@ -13,7 +13,7 @@ export declare const DEFAULT_REDACT_COLUMN_PATTERNS: readonly string[];
 /** 单个数据库连接（行配置）。 */
 export interface SqlConnectionConfig {
     name: string;
-    engine: 'sqlite' | 'mysql' | 'postgres';
+    engine: 'sqlite' | 'mysql' | 'postgres' | 'oracle';
     file?: string;
     url?: string;
     host?: string;
@@ -51,6 +51,7 @@ export interface ResolvedSqlConfig {
     /** 未显式配置 connections 时为 true（自动回退到内置 :memory: SQLite）。 */
     implicitMemoryDefault?: boolean;
 }
+export declare function oracleEndpoint(connection: SqlConnectionConfig): string;
 /**
  * 根据脱敏模式列表匹配结果列，返回命中的 0-based 列下标集合。
  * 支持 `/pattern/`、`/pattern/flags`（允许 `i` / `u` 标志）正则以及不区分大小写的子串匹配。

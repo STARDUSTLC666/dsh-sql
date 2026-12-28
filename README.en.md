@@ -4,7 +4,7 @@
 
 > **Inspect the schema before turning query results into a table you can share.**
 
-Connect SQLite, MySQL or PostgreSQL to DeepSeek Harness. Use read-only mode, choose columns to mask and export query results as CSV or Markdown. High-risk operations require approval of the SQL and its parameters. Requires DSH `>=0.2.2-rc.3`.
+Connect SQLite, MySQL, PostgreSQL or Oracle to DeepSeek Harness. Use read-only mode, choose columns to mask and export query results as CSV or Markdown. High-risk operations require approval of the SQL and its parameters. Requires DSH `>=0.2.2-rc.3`.
 
 [![npm](https://img.shields.io/npm/v/dsh-sql)](https://www.npmjs.com/package/dsh-sql) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-sql-downloads.svg)](https://www.npmjs.com/package/dsh-sql) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-sql-total-downloads.svg)](https://www.npmjs.com/package/dsh-sql)
 
@@ -21,9 +21,9 @@ Connect SQLite, MySQL or PostgreSQL to DeepSeek Harness. Use read-only mode, cho
 
 | Pillar | Capabilities |
 | :--- | :--- |
-| **Multi-Engine & Cloud TLS** | Manage SQLite, MySQL, and PostgreSQL via form fields or `url` URIs (`?sslmode=` and full `ssl` modes); passwords stay masked or load from `DSH_SQL_PASSWORD_<NAME>` |
+| **Multi-Engine & Cloud TLS** | Manage SQLite, MySQL, PostgreSQL and Oracle via form fields or `url` URIs with engine-specific TLS options. Passwords stay masked or load from `DSH_SQL_PASSWORD_<NAME>` |
 | **Batch Schema Discovery** | List tables and PG materialized views by `schema`/`pattern`; inspect up to 20 tables concurrently for columns, defaults, PG `enumValues`, comments, indexes & foreign keys |
-| **Engine-Level Read-Only** | `sql_query` enforces SQLite `PRAGMA query_only` and MySQL/PG `READ ONLY` transactions (with PG cursor reuse & server timeouts), emitting GFM Markdown, CSV, or JSON |
+| **Engine-Level Read-Only** | `sql_query` enforces SQLite `PRAGMA query_only` and MySQL/PG/Oracle `READ ONLY` transactions (with PG cursor reuse & server timeouts), emitting GFM Markdown, CSV, or JSON |
 | **Redaction & Write Locks** | Lock writes globally or per connection via `readOnly`, and mask sensitive fields live via `redactColumns` (`[REDACTED]`) |
 | **Approval-Gated Writes** | `sql_exec` supports parameterized multi-statement scripts while showing target DB, bound `params`, SQL text, and `⚠️` risk warnings (`DROP`/`TRUNCATE`/unfiltered writes) before execution |
 
@@ -49,6 +49,14 @@ For the web profile, replace `desktop` with `web` and restart DSH. Requires DSH 
 - **Schema overview**: `Check my database connection health, list all tables with approximate row counts, and summarize how the core tables relate.`
 - **Read-only CSV analytics**: `Inspect the orders and users columns first, then run a read-only query for order counts and revenue over the past 7 days by status as CSV.`
 - **Careful update loop**: `Query order id = 42 first so I can verify the row, then run the update to mark it paid with confirmation, and re-query afterward.`
+
+### Connecting to Oracle
+
+Select **Oracle** and enter a `SERVICE_NAME` in the database field. The default port is 1521. The optional `oracledb` 6.x driver runs in Thin mode without Instant Client. Install the driver if you skipped optional dependencies. The settings UI supports English, Simplified Chinese and Russian.
+
+For a connection named `reports`, use `oracle://reader@db.example.test:1521/service?sslmode=verify-full` and supply the password through `DSH_SQL_PASSWORD_REPORTS`. Adjust the port to match your TCPS listener. Unset or disabled SSL uses plain TCP. The `true`, `require`, `verify-ca` and `verify-full` settings all use TCPS with certificate and server identity checks. Use a single host and service name. Wallets, raw descriptors and custom CA settings are unsupported.
+
+Try `SELECT :1 FROM dual` with `params: [1]`. The `sql_query` tool starts a read-only transaction. Use a least-privilege account with restricted function execution rights. Oracle DDL can commit implicitly. Cancellation cannot undo committed changes. The script splitter handles SQL statements only and does not support PL/SQL blocks. The `sql_stats` tool uses the current user's `USER_TABLES.NUM_ROWS` estimates and returns `-1` for unknown database size.
 
 ## Quick Troubleshooting Checklist
 
