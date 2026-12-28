@@ -41,7 +41,7 @@ test('多连接解析 + 密码环境变量回退', () => {
 
 test('配置非法抛中文错误', () => {
   assert.throws(() => resolveConfig({ connections: [{ name: '', engine: 'sqlite' }] }), /需要 name/)
-  assert.throws(() => resolveConfig({ connections: [{ name: 'x', engine: 'oracle' }] }), /sqlite \/ mysql \/ postgres/)
+  assert.throws(() => resolveConfig({ connections: [{ name: 'x', engine: 'nosql' }] }), /sqlite \/ mysql \/ postgres/)
   assert.throws(() => resolveConfig({ connections: [{ name: 'a', engine: 'sqlite' }, { name: 'A', engine: 'sqlite' }] }), /重复/)
   assert.throws(() => resolveConfig({ connections: [{ name: 'a', engine: 'mysql' }] }), /缺少 database/)
   assert.throws(() => resolveConfig({ maxRows: -1 }), /maxRows/)

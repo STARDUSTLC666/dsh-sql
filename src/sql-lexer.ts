@@ -7,8 +7,8 @@
  * @module dsh-sql/sql-lexer
  */
 
-/** 词法校验需要区分的三种引擎。 */
-export type SqlEngine = 'sqlite' | 'mysql' | 'postgres'
+/** 词法校验需要区分的引擎（Oracle 复用 SQLite 的词法规则：反斜杠按字面量、不支持块注释嵌套与美元引号）。 */
+export type SqlEngine = 'sqlite' | 'mysql' | 'postgres' | 'oracle'
 
 /** 写操作高危风险类型。 */
 export type WriteRiskKind = 'drop' | 'truncate' | 'delete_without_where' | 'update_without_where'

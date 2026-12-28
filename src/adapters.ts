@@ -6,6 +6,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { SqliteAdapter } from './sqlite-adapter.js'
+import { OracleAdapter } from './oracle-adapter.js'
 import type mysql from 'mysql2/promise'
 import type pg from 'pg'
 import { parseTableRef, type SqlConnectionConfig, type SqlSslOption } from './config.js'
@@ -67,7 +68,7 @@ export interface ExecOptions {
 
 /** 统一适配器接口。 */
 export interface DatabaseAdapter {
-  engine: 'sqlite' | 'mysql' | 'postgres'
+  engine: 'sqlite' | 'mysql' | 'postgres' | 'oracle'
   listTables(signal?: AbortSignal, schema?: string): Promise<string[]>
   describeTable(table: string, signal?: AbortSignal): Promise<ColumnInfo[]>
   describeTableDetail?(table: string, signal?: AbortSignal): Promise<TableSchemaDetail>
@@ -1081,5 +1082,6 @@ export function createAdapter(connection: SqlConnectionConfig, options: AdapterO
   const readOnly = options.readOnly === true
   if (connection.engine === 'sqlite') return new SqliteAdapter(connection.file ?? ':memory:', readOnly)
   if (connection.engine === 'mysql') return new MysqlAdapter(connection, readOnly)
+  if (connection.engine === 'oracle') return new OracleAdapter(connection, readOnly)
   return new PostgresAdapter(connection, readOnly)
 }

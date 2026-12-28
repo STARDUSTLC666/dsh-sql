@@ -18,7 +18,7 @@ export declare const SQL_SETTINGS_ROUTE = "/_dsh/dsh-sql/settings";
 /** 设置面板返回的单条连接脱敏视图（绝不含明文密码与原始 url）。 */
 export interface SqlSettingsConnectionView {
     name: string;
-    engine: 'sqlite' | 'mysql' | 'postgres';
+    engine: 'sqlite' | 'mysql' | 'postgres' | 'oracle';
     file?: string;
     host?: string;
     port?: number;

@@ -13,7 +13,7 @@ export declare const DEFAULT_REDACT_COLUMN_PATTERNS: readonly string[];
 /** 单个数据库连接（行配置）。 */
 export interface SqlConnectionConfig {
     name: string;
-    engine: 'sqlite' | 'mysql' | 'postgres';
+    engine: 'sqlite' | 'mysql' | 'postgres' | 'oracle';
     file?: string;
     url?: string;
     host?: string;
