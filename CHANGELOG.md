@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.10.2 (2027-01-02)
+
+- 缩短长查询的只读检查和批量写入审批摘要的生成时间。处理密集转义字符和 PostgreSQL 多层注释时只向前扫描，保留原有分句与风险提示。感谢 [@jsvzhsgsh 提交 #7](https://github.com/STARDUSTLC666/dsh-sql/pull/7)。
+- Speed up read checks for long queries and reuse parsed statements in write approval summaries. Scan long escaped strings and nested PostgreSQL comments in one forward pass.
+
 ## 0.10.1 (2026-12-29)
 
 - 修复 pnpm 11 安装 SQL 插件或套件时因 Oracle 原生安装脚本被拒而中断的问题。Oracle 驱动改为按需安装的可选 peer，安装步骤见 README。
