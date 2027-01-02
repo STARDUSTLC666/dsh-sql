@@ -488,3 +488,105 @@ test('isCursorEligibleQuery 仅放行单条只读结果集查询并严格 fail-c
   assert.equal(isCursorEligibleQuery(`SELECT 1 AS "x\\"; DELETE FROM users; --"`, 'mysql'), false)
   assert.equal(isCursorEligibleQuery(`SELECT "a\\" , " INTO OUTFILE '/tmp/x' -- "`, 'mysql'), false)
 })
+
+test('扫描快路径边界：长普通文本段与相邻引号/注释/分号组合保持原语义', () => {
+  const pad = 'a1_$,xyz '.repeat(2000)
+  const sql = `${pad}/* lead */ SELECT 'it''s' , "col""1" , \`b\`\`c\` FROM t WHERE s = 'x; -- not comment' ;; ${pad};`
+  for (const engine of ['sqlite', 'mysql', 'postgres', 'oracle', undefined]) {
+    const stripped = stripSqlNoise(sql, engine)
+    assert.match(stripped, /SELECT/)
+    assert.doesNotMatch(stripped, /it|not comment/)
+    assert.doesNotMatch(stripped, /xySELECT|xyFROM/)
+    assert.deepEqual(splitSqlStatements(sql, engine).length, 2)
+  }
+
+  // 纯注释段不产生语句，但纯字面量段会产生语句（原始切片）
+  const mixed = '  /* only comment */ ; \'literal only\'; -- dash comment\n ; 123;'
+  assert.deepEqual(splitSqlStatements(mixed, 'postgres'), ["'literal only'", '123'])
+  assert.equal(stripSqlNoise(mixed, 'postgres'), '    ;  ; \n ; 123;')
+})
+
+test('扫描快路径转义与方言差异：反斜杠、双写引号、美元引用与 Oracle q 引号', () => {
+  // MySQL 反斜杠转义引号；PostgreSQL 普通字符串不认反斜杠，E'' 才认
+  assert.deepEqual(splitSqlStatements(`SELECT 'a\\'; DROP TABLE t --'`, 'mysql'), [`SELECT 'a\\'; DROP TABLE t --'`])
+  assert.equal(stripSqlNoise(`SELECT 'a\\'; DROP TABLE t --'`, 'postgres').includes('DROP'), true)
+  assert.deepEqual(splitSqlStatements(`SELECT 'a\\'; DROP TABLE t --'`, 'postgres').length, 2)
+
+  // ANSI_QUOTES 语义：双引号内反斜杠不转义时第二段必须暴露
+  const dqPayload = `SELECT 1 AS "x\\"; DELETE FROM users; --"`
+  assert.throws(() => assertReadQuery(dqPayload, 'mysql'), /一次只允许一条语句|只接受只读语句/)
+  assert.equal(isCursorEligibleQuery(dqPayload, 'mysql'), false)
+
+  // 美元标签必须独立起始，$tag 内部出现前缀但非完整标签时不提前闭合
+  const dollar = `SELECT $tag$ body $tag2$ $tagx $tag $tag$ FROM t`
+  assert.deepEqual(splitSqlStatements(dollar, 'postgres'), [dollar])
+  assert.equal(stripSqlNoise(dollar, 'postgres').includes('body'), false)
+  assert.deepEqual(splitSqlStatements('SELECT $1, $$a;$$ FROM t', 'postgres').length, 1)
+
+  // 嵌套块注释（含交叠起始符）与未闭合块注释不吞错后续语句边界
+  assert.deepEqual(splitSqlStatements('/*/* a */ b */ SELECT 1; SELECT 2', 'postgres'), ['/*/* a */ b */ SELECT 1', 'SELECT 2'])
+  assert.equal(stripSqlNoise('/*/* a */ b */ SELECT 1; SELECT 2', 'postgres'), '  SELECT 1; SELECT 2')
+  assert.equal(stripSqlNoise('SELECT 1 /* unclosed', 'postgres'), 'SELECT 1  ')
+  assert.throws(() => stripSqlNoise("SELECT q'[unclosed", 'oracle'), /未闭合/)
+})
+
+test('summarizeWriteScript 与 analyzeWriteRisks / splitSqlStatements 在批量脚本上结果一致', () => {
+  const parts = []
+  for (let i = 0; i < 40; i++) {
+    if (i % 7 === 0) parts.push(`DROP TABLE t_${i}; -- c`)
+    else if (i % 5 === 0) parts.push(`UPDATE u SET a = 'x;y' /* c */;`)
+    else if (i % 3 === 0) parts.push(`DELETE FROM u WHERE id = ${i};`)
+    else parts.push(`INSERT INTO u VALUES (${i}, 'v${i}');`)
+  }
+  const script = parts.join('\n')
+  const risks = analyzeWriteRisks(script, 'postgres')
+  const summary = summarizeWriteScript(script, 'postgres')
+  const effectiveCount = splitSqlStatements(script, 'postgres').length
+  assert.ok(summary.includes(`共 ${effectiveCount} 条语句：`))
+  const expectedWarnings = Math.min(risks.length, 20)
+  for (const r of risks.slice(0, expectedWarnings)) {
+    assert.ok(summary.includes(r.message))
+  }
+  if (risks.length > 20) assert.ok(summary.includes(`…另有 ${risks.length - 20} 条高危提示`))
+  assert.ok(risks.some((r) => r.kind === 'update_without_where'))
+  assert.ok(risks.some((r) => r.kind === 'drop'))
+})
+
+test("短字面量窗口边界：40 字符附近的双写引号、反斜杠转义与未闭合串不越界", () => {
+  for (const n of [20, 36, 37, 38, 39, 40, 41, 42, 80]) {
+    // 纯 a 填充无内嵌引号：恰好一条 SELECT 语句 + SELECT 2，不受 40 字符窗口边界影响
+    const plainSql = `SELECT '${'a'.repeat(n)}' FROM t; SELECT 2`
+    assert.deepEqual(splitSqlStatements(plainSql, 'postgres'), [`SELECT '${'a'.repeat(n)}' FROM t`, 'SELECT 2'])
+    assert.doesNotMatch(stripSqlNoise(plainSql, 'postgres'), /aaa/)
+    // 闭合引号附近放 '' 双写转义：'aaa''x''' 仍是单个字面量
+    const doubledSql = `SELECT '${'a'.repeat(n)}''x''' FROM t; SELECT 2`
+    assert.deepEqual(splitSqlStatements(doubledSql, 'postgres'), [`SELECT '${'a'.repeat(n)}''x''' FROM t`, 'SELECT 2'])
+  }
+  // 反斜杠转义恰好落在窗口边界前后：MySQL 认 \' 为字面量内部（1 条只读语句），PG 普通串不认（2 条语句拒绝）
+  for (const padLen of [37, 38, 39, 40, 41]) {
+    const payload = `SELECT '${'a'.repeat(padLen)}\\'; DELETE FROM t --'`
+    assert.doesNotThrow(() => assertReadQuery(payload, 'mysql'))
+    assert.throws(() => assertReadQuery(payload, 'postgres'), /只读语句|一次只允许一条语句/)
+  }
+})
+
+test('segmentHasToken 空白判定与 JS \\s 完全一致（含非 ASCII 空白与 DEL）', () => {
+  const wsChars = ['\t', '\n', '\v', '\f', '\r', ' ', '\u00a0', '\u1680', '\u2000', '\u2003', '\u200a', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\uFEFF']
+  for (const w of wsChars) {
+    assert.deepEqual(splitSqlStatements(`${w}/* c */${w};`, 'mysql'), [])
+  }
+  assert.deepEqual(splitSqlStatements('\x7f;', 'mysql'), ['\x7f'])
+  assert.deepEqual(splitSqlStatements(' \u00a0\x7f\u00a0 ;', 'mysql'), ['\x7f'])
+})
+
+test('long escaped literals and nested comments keep the next SQL statement intact', () => {
+  const comment = '/* '.repeat(2500) + 'inside ;' + ' */'.repeat(2500)
+  assert.equal(stripSqlNoise('A' + comment + 'B', 'postgres'), 'A B')
+  assert.equal(stripSqlNoise('A/* ' + comment + 'B', 'postgres'), 'A ')
+  for (const q of ["'", '"']) {
+    const quoted = q + ('a\\' + q + ';' + q + q).repeat(3000) + q
+    const sql = 'SELECT ' + quoted + '; SELECT 2'
+    assert.deepEqual(splitSqlStatements(sql, 'mysql'), ['SELECT ' + quoted, 'SELECT 2'])
+    assert.equal(stripSqlNoise(sql, 'mysql'), 'SELECT  ; SELECT 2')
+  }
+})

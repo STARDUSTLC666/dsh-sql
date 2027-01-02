@@ -33,6 +33,17 @@ interface ScanResult {
   statements: string[]
 }
 
+/** 内部扫描收集开关：只取 stripped 或只取 statements 时跳过另一半的字符串构造。 */
+interface ScanCollect {
+  stripped: boolean
+  statements: boolean
+}
+
+const STRIPPED_ONLY: ScanCollect = { stripped: true, statements: false }
+const STATEMENTS_ONLY: ScanCollect = { stripped: false, statements: true }
+
+const ORACLE_Q_PAIRS: Record<string, string> = { '[': ']', '(': ')', '{': '}', '<': '>' }
+
 /** 只读语句关键字白名单。 */
 const READ_KEYWORDS = /^(select|pragma|explain|show|describe|desc|with)\b/i
 
@@ -109,8 +120,18 @@ const READONLY_PRAGMAS_WITH_ARG = new Set([
   'table_xinfo',
 ])
 
+function isWordCode(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57)
+    || (code >= 65 && code <= 90)
+    || (code >= 97 && code <= 122)
+    || code === 95
+    || code === 36
+  )
+}
+
 function isWordChar(ch: string | undefined): boolean {
-  return ch !== undefined && /[A-Za-z0-9_$]/.test(ch)
+  return ch !== undefined && ch.length > 0 && isWordCode(ch.charCodeAt(0))
 }
 
 /**
@@ -139,11 +160,123 @@ function matchDollarTag(sql: string, start: number): string | undefined {
   if (isWordChar(sql[start - 1])) return undefined
   if (sql[start + 1] === '$') return '$$'
   const first = sql[start + 1]
-  if (first === undefined || !/[A-Za-z_]/.test(first)) return undefined
+  if (first === undefined) return undefined
+  const firstCode = first.charCodeAt(0)
+  if (!((firstCode >= 65 && firstCode <= 90) || (firstCode >= 97 && firstCode <= 122) || firstCode === 95)) return undefined
   let j = start + 2
-  while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j += 1
+  while (j < sql.length) {
+    const code = sql.charCodeAt(j)
+    if (code !== 95 && (code < 48 || code > 57) && (code < 65 || code > 90) && (code < 97 || code > 122)) break
+    j += 1
+  }
   if (sql[j] === '$') return sql.slice(start, j + 1)
   return undefined
+}
+
+/** 跳过单/双引号或反引号字面量（支持双写转义与可选反斜杠转义），返回消费后的下标。 */
+function skipQuotedLiteral(sql: string, start: number, quote: string, backslashEscapes: boolean): number {
+  const len = sql.length
+  const qc = quote.charCodeAt(0)
+  let i = start + 1
+  if (!backslashEscapes) {
+    // 短字面量（标识符、枚举值等常见串）先 charCode 扫 40 字符小窗口，避免 indexOf 跨界调用开销；
+    // 超出窗口的长字面量交给原生 indexOf 跳转，不逐字符扫完长串。
+    const limit = Math.min(len, start + 41)
+    while (i < limit) {
+      if (sql.charCodeAt(i) === qc) {
+        if (sql.charCodeAt(i + 1) === qc) {
+          i += 2
+          continue
+        }
+        return i + 1
+      }
+      i += 1
+    }
+    while (i < len) {
+      const close = sql.indexOf(quote, i)
+      if (close === -1) return len
+      if (sql[close + 1] === quote) {
+        i = close + 2
+        continue
+      }
+      return close + 1
+    }
+    return len
+  }
+  // 长串同时匹配引号和转义符，避免每遇到一个转义符就重新搜索整段余串。
+  const bsLimit = Math.min(len, start + 41)
+  while (i < bsLimit) {
+    const c = sql.charCodeAt(i)
+    if (c === 92) {
+      i += 2
+      continue
+    }
+    if (c === qc) {
+      if (sql.charCodeAt(i + 1) === qc) {
+        i += 2
+        continue
+      }
+      return i + 1
+    }
+    i += 1
+  }
+  const delimiter = quote === "'" ? /['\\]/g : /["\\]/g
+  delimiter.lastIndex = i
+  while (delimiter.test(sql)) {
+    const after = delimiter.lastIndex
+    if (sql[after - 1] === quote && sql[after] !== quote) return after
+    delimiter.lastIndex = after + 1
+  }
+  return len
+}
+
+/** 与 JS /\s/ 完全一致的空白字符编码判断。 */
+function isWhiteSpaceCode(code: number): boolean {
+  if (code < 128) return code === 32 || (code >= 9 && code <= 13)
+  return (
+    code === 0xa0
+    || code === 0x1680
+    || (code >= 0x2000 && code <= 0x200a)
+    || code === 0x2028
+    || code === 0x2029
+    || code === 0x202f
+    || code === 0x205f
+    || code === 0x3000
+    || code === 0xfeff
+  )
+}
+
+/** 检查普通文本区间 [from, to) 是否含非空白字符：找到首个非空白即停，不 slice 不跑正则。 */
+function hasNonWhitespace(sql: string, from: number, to: number): boolean {
+  for (let p = from; p < to; p++) {
+    if (!isWhiteSpaceCode(sql.charCodeAt(p))) return true
+  }
+  return false
+}
+
+const SPECIAL_RE_CACHE: (RegExp | undefined)[] = []
+
+/** 各引擎下所有可能开启特殊分支的起始字符（字符类正则），用于一次性跳过普通 SQL 文本。 */
+function specialCharRegex(
+  hashComment: boolean,
+  mysqlConditional: boolean,
+  oracle: boolean,
+  bracketIdent: boolean,
+  dollarQuote: boolean,
+): RegExp {
+  const mask = (hashComment ? 1 : 0) | (mysqlConditional ? 2 : 0) | (oracle ? 4 : 0) | (bracketIdent ? 8 : 0) | (dollarQuote ? 16 : 0)
+  const cached = SPECIAL_RE_CACHE[mask]
+  if (cached !== undefined) return cached
+  // '-' 放在字符类末尾避免被解析为范围符；正斜杠与方括号无需出现在类中以外的转义。
+  let cls = '/\'"`;'
+  if (hashComment) cls += '#'
+  if (mysqlConditional) cls += '*'
+  if (oracle) cls += 'qQ'
+  if (bracketIdent) cls += '\\['
+  if (dollarQuote) cls += '\\$'
+  const re = new RegExp(`[${cls}-]`, 'g')
+  SPECIAL_RE_CACHE[mask] = re
+  return re
 }
 
 /**
@@ -160,90 +293,99 @@ function matchDollarTag(sql: string, start: number): string | undefined {
  * - 方括号 `[...]` 仅在 SQLite / 未指定引擎下视作引号标识符；PG / MySQL 保留为普通字符。
  * - Dollar-quote `$tag$...$tag$` 仅在 PostgreSQL / 未指定引擎下生效。
  */
-function scanSql(sql: string, engine?: SqlEngine, options?: ScanOptions): ScanResult {
+function scanSql(sql: string, engine?: SqlEngine, options?: ScanOptions, collect: ScanCollect = { stripped: true, statements: true }): ScanResult {
   const mysqlDoubleQuoteBackslash = options?.mysqlDoubleQuoteBackslash ?? true
   const supportsMysqlConditional = engine === 'mysql' || engine === undefined
   const supportsNestedBlockComment = engine === 'postgres'
   const supportsHashComment = engine === 'mysql'
   const supportsBracketIdent = engine === 'sqlite' || engine === undefined
   const supportsDollarQuote = engine === 'postgres' || engine === undefined
+  const specialRe = specialCharRegex(
+    supportsHashComment,
+    supportsMysqlConditional,
+    engine === 'oracle',
+    supportsBracketIdent,
+    supportsDollarQuote,
+  )
+  const wantStripped = collect.stripped
+  const wantStatements = collect.statements
 
-  let out = ''
+  const parts: string[] = []
   const statements: string[] = []
   let stmtStart = 0
   let segmentHasToken = false
   let mysqlConditionalDepth = 0
+  // 上一次特殊 token 之后尚未输出的普通文本起点（同时用于 out 切片与空白判断）
+  let plainStart = 0
   let i = 0
+
+  // 批量输出 [plainStart, spanStart) 的普通原文，并用 replacement 替代 [spanStart, nextIndex) 的特殊 token。
+  // 避免逐字符 out += ch 与逐字符 /\s/.test(ch)，注释与字面量之间的普通 SQL 直接整块切片拷贝。
+  const emitToken = (spanStart: number, replacement: string, nextIndex: number): void => {
+    if (wantStatements && !segmentHasToken && spanStart > plainStart) {
+      if (hasNonWhitespace(sql, plainStart, spanStart)) segmentHasToken = true
+    }
+    if (wantStripped) {
+      if (spanStart > plainStart) parts.push(sql.slice(plainStart, spanStart))
+      parts.push(replacement)
+      plainStart = nextIndex
+    } else if (wantStatements) {
+      plainStart = nextIndex
+    }
+  }
 
   while (i < sql.length) {
     const ch = sql[i]
     const next = sql[i + 1]
 
     if (ch === '-' && next === '-' && (engine !== 'mysql' || isMysqlDashComment(sql, i))) {
-      i += 2
-      while (i < sql.length && sql[i] !== '\n') i += 1
-      if (i < sql.length && sql[i] === '\n') {
-        out += '\n'
-        i += 1
-      } else {
-        out += ' '
-      }
+      const nl = sql.indexOf('\n', i + 2)
+      const nextI = nl === -1 ? sql.length : nl + 1
+      emitToken(i, nl === -1 ? ' ' : '\n', nextI)
+      i = nextI
       continue
     }
 
     if (supportsHashComment && ch === '#') {
-      i += 1
-      while (i < sql.length && sql[i] !== '\n') i += 1
-      if (i < sql.length && sql[i] === '\n') {
-        out += '\n'
-        i += 1
-      } else {
-        out += ' '
-      }
+      const nl = sql.indexOf('\n', i + 1)
+      const nextI = nl === -1 ? sql.length : nl + 1
+      emitToken(i, nl === -1 ? ' ' : '\n', nextI)
+      i = nextI
       continue
     }
 
     if (ch === '/' && next === '*') {
+      const tokenStart = i
       if (supportsMysqlConditional && sql[i + 2] === '!') {
         mysqlConditionalDepth += 1
         i += 3
         while (i < sql.length && sql[i] >= '0' && sql[i] <= '9') i += 1
-        out += ' '
+        emitToken(tokenStart, ' ', i)
         continue
       }
       if (supportsNestedBlockComment) {
         let depth = 1
         i += 2
-        while (i < sql.length && depth > 0) {
-          if (sql[i] === '/' && sql[i + 1] === '*') {
-            depth += 1
-            i += 2
-          } else if (sql[i] === '*' && sql[i + 1] === '/') {
-            depth -= 1
-            i += 2
-          } else {
-            i += 1
-          }
+        // 一次向前搜索开头和结尾，深层嵌套时不反复扫描同一段字符。
+        const boundary = /\/\*|\*\//g
+        boundary.lastIndex = i
+        while (depth > 0 && boundary.test(sql)) {
+          depth += sql[boundary.lastIndex - 2] === '/' ? 1 : -1
         }
-        out += ' '
+        i = depth === 0 ? boundary.lastIndex : sql.length
+        emitToken(tokenStart, ' ', i)
         continue
       }
-      i += 2
-      while (i < sql.length) {
-        if (sql[i] === '*' && sql[i + 1] === '/') {
-          i += 2
-          break
-        }
-        i += 1
-      }
-      out += ' '
+      const close = sql.indexOf('*/', i + 2)
+      i = close === -1 ? sql.length : close + 2
+      emitToken(tokenStart, ' ', i)
       continue
     }
 
     if (mysqlConditionalDepth > 0 && ch === '*' && next === '/') {
       mysqlConditionalDepth -= 1
+      emitToken(i, ' ', i + 2)
       i += 2
-      out += ' '
       continue
     }
 
@@ -252,123 +394,94 @@ function scanSql(sql: string, engine?: SqlEngine, options?: ScanOptions): ScanRe
     if (engine === 'oracle' && (ch === 'q' || ch === 'Q') && next === "'") {
       const open = sql[i + 2]
       if (!open || /\s/.test(open)) throw new Error('Oracle q 引号的分隔符无效。')
-      const pair: Record<string, string> = { '[': ']', '(': ')', '{': '}', '<': '>' }
-      const end = sql.indexOf((pair[open] ?? open) + "'", i + 3)
+      const end = sql.indexOf((ORACLE_Q_PAIRS[open] ?? open) + "'", i + 3)
       if (end < 0) throw new Error('Oracle q 引号未闭合。')
-      segmentHasToken = true
-      out += ' '
+      if (wantStatements) segmentHasToken = true
+      emitToken(i, ' ', end + 2)
       i = end + 2
       continue
     }
 
     if (ch === "'") {
-      segmentHasToken = true
-      out += ' '
+      if (wantStatements) segmentHasToken = true
       const backslashEscapes = engine === 'mysql' || (engine === 'postgres' && isPostgresEscapeString(sql, i))
-      i += 1
-      while (i < sql.length) {
-        if (backslashEscapes && sql[i] === '\\') {
-          i += 2
-          continue
-        }
-        if (sql[i] === "'" && sql[i + 1] === "'") {
-          i += 2
-          continue
-        }
-        if (sql[i] === "'") {
-          i += 1
-          break
-        }
-        i += 1
-      }
+      const nextI = skipQuotedLiteral(sql, i, "'", backslashEscapes)
+      emitToken(i, ' ', nextI)
+      i = nextI
       continue
     }
 
     if (ch === '"') {
-      segmentHasToken = true
-      out += ' '
+      if (wantStatements) segmentHasToken = true
       const backslashEscapes = engine === 'mysql' && mysqlDoubleQuoteBackslash
-      i += 1
-      while (i < sql.length) {
-        if (backslashEscapes && sql[i] === '\\') {
-          i += 2
-          continue
-        }
-        if (sql[i] === '"' && sql[i + 1] === '"') {
-          i += 2
-          continue
-        }
-        if (sql[i] === '"') {
-          i += 1
-          break
-        }
-        i += 1
-      }
+      const nextI = skipQuotedLiteral(sql, i, '"', backslashEscapes)
+      emitToken(i, ' ', nextI)
+      i = nextI
       continue
     }
 
     if (ch === '`') {
-      segmentHasToken = true
-      out += ' '
-      i += 1
-      while (i < sql.length) {
-        if (sql[i] === '`' && sql[i + 1] === '`') {
-          i += 2
-          continue
-        }
-        if (sql[i] === '`') {
-          i += 1
-          break
-        }
-        i += 1
-      }
+      if (wantStatements) segmentHasToken = true
+      const nextI = skipQuotedLiteral(sql, i, '`', false)
+      emitToken(i, ' ', nextI)
+      i = nextI
       continue
     }
 
     if (supportsBracketIdent && ch === '[') {
-      segmentHasToken = true
-      out += ' '
-      i += 1
-      while (i < sql.length && sql[i] !== ']') i += 1
-      if (i < sql.length) i += 1
+      if (wantStatements) segmentHasToken = true
+      const close = sql.indexOf(']', i + 1)
+      const nextI = close === -1 ? sql.length : close + 1
+      emitToken(i, ' ', nextI)
+      i = nextI
       continue
     }
 
     if (supportsDollarQuote && ch === '$') {
       const tag = matchDollarTag(sql, i)
       if (tag !== undefined) {
-        segmentHasToken = true
-        out += ' '
-        i += tag.length
-        const end = sql.indexOf(tag, i)
-        i = end === -1 ? sql.length : end + tag.length
+        if (wantStatements) segmentHasToken = true
+        const bodyStart = i + tag.length
+        const end = sql.indexOf(tag, bodyStart)
+        const nextI = end === -1 ? sql.length : end + tag.length
+        emitToken(i, ' ', nextI)
+        i = nextI
         continue
       }
     }
 
     if (ch === ';') {
-      if (segmentHasToken) {
-        const piece = sql.slice(stmtStart, i).trim()
-        if (piece !== '') statements.push(piece)
+      emitToken(i, ';', i + 1)
+      if (wantStatements) {
+        if (segmentHasToken) {
+          const piece = sql.slice(stmtStart, i).trim()
+          if (piece !== '') statements.push(piece)
+        }
+        stmtStart = i + 1
+        segmentHasToken = false
       }
-      stmtStart = i + 1
-      segmentHasToken = false
-      out += ch
       i += 1
       continue
     }
 
-    if (!/\s/.test(ch)) segmentHasToken = true
-    out += ch
-    i += 1
+    // 普通文本直达下一个特殊起始字符，不再逐字符迭代。
+    specialRe.lastIndex = i + 1
+    const nextSpecial = specialRe.exec(sql)
+    i = nextSpecial === null ? sql.length : nextSpecial.index
   }
 
-  if (segmentHasToken) {
-    const piece = sql.slice(stmtStart).trim()
-    if (piece !== '') statements.push(piece)
+  if (wantStatements) {
+    if (!segmentHasToken && sql.length > plainStart && hasNonWhitespace(sql, plainStart, sql.length)) {
+      segmentHasToken = true
+    }
+    if (segmentHasToken) {
+      const piece = sql.slice(stmtStart).trim()
+      if (piece !== '') statements.push(piece)
+    }
   }
 
-  return { stripped: out, statements }
+  if (wantStripped && plainStart < sql.length) parts.push(sql.slice(plainStart))
+  return { stripped: wantStripped ? parts.join('') : '', statements }
 }
 
 /**
@@ -376,7 +489,7 @@ function scanSql(sql: string, engine?: SqlEngine, options?: ScanOptions): ScanRe
  * 被剥离的片段始终用空白占位，避免相邻 token 粘连。
  */
 export function stripSqlNoise(sql: string, engine?: SqlEngine): string {
-  return scanSql(sql, engine).stripped
+  return scanSql(sql, engine, undefined, STRIPPED_ONLY).stripped
 }
 
 /**
@@ -384,7 +497,7 @@ export function stripSqlNoise(sql: string, engine?: SqlEngine): string {
  * （自动跳过空段与纯注释段）。
  */
 export function splitSqlStatements(sql: string, engine?: SqlEngine): string[] {
-  return scanSql(sql, engine).statements
+  return scanSql(sql, engine, undefined, STATEMENTS_ONLY).statements
 }
 
 /**
@@ -424,6 +537,20 @@ function normalizeExplainHeader(statement: string): string {
   return statement.replace(/^((?:explain|describe|desc)\s+)analyze(?=\s+\S)/i, '$1 ')
 }
 
+/** 取去噪文本中第一段非空语句（已保证至多一条非空语句时，避免整段 split + map 分配）。 */
+function firstNonEmptyStatement(stripped: string): string {
+  let pos = 0
+  while (pos <= stripped.length) {
+    const semi = stripped.indexOf(';', pos)
+    const end = semi === -1 ? stripped.length : semi
+    const part = stripped.slice(pos, end).trim()
+    if (part !== '') return part
+    if (semi === -1) break
+    pos = semi + 1
+  }
+  return ''
+}
+
 function validateReadQueryPass(trimmed: string, engine?: SqlEngine, options?: ScanOptions): void {
   const scan = scanSql(trimmed, engine, options)
   const cleanTrimmed = scan.stripped.trim()
@@ -436,7 +563,7 @@ function validateReadQueryPass(trimmed: string, engine?: SqlEngine, options?: Sc
   if (scan.statements.length > 1) {
     throw new Error('sql_query 一次只允许一条语句。')
   }
-  const single = scan.stripped.split(';').map((part) => part.trim()).find((part) => part !== '') ?? ''
+  const single = firstNonEmptyStatement(scan.stripped)
   const first = /^[a-z]+/i.exec(head)?.[0]?.toLowerCase() ?? ''
   if (engine === 'oracle' && ((first !== 'select' && first !== 'with') || /\.\s*nextval\b/i.test(single))) {
     throw new Error('Oracle sql_query 只接受 SELECT / WITH，不能推进序列。')
@@ -487,7 +614,7 @@ function isCursorEligibleQueryPass(trimmed: string, engine?: SqlEngine, options?
   if (cleanTrimmed === '') return false
   const head = cleanTrimmed.startsWith('(') ? cleanTrimmed.replace(/^(?:\(\s*)+/, '') : cleanTrimmed
   if (!CURSOR_ELIGIBLE_KEYWORDS.test(head)) return false
-  const single = scan.stripped.split(';').map((part) => part.trim()).find((part) => part !== '') ?? ''
+  const single = firstNonEmptyStatement(scan.stripped)
   if (single === '') return false
   if (/\binto\b/i.test(single)) return false
   if (ROW_LOCK_CLAUSES.test(single)) return false
@@ -519,6 +646,10 @@ type TopLevelToken =
   | { type: 'paren' }
   | { type: 'comma' }
 
+// 只读占位 token 复用同一实例（tokens 数组仅在模块内部只读消费，不对外暴露）。
+const PAREN_TOKEN: TopLevelToken = { type: 'paren' }
+const COMMA_TOKEN: TopLevelToken = { type: 'comma' }
+
 /**
  * 从已去噪的 SQL 中提取顶层（括号深度 0）的词元序列，并将每个顶层 `(...)` 块折叠成单个 `paren` 占位符。
  *
@@ -532,7 +663,7 @@ function extractTopLevelTokens(cleaned: string): TopLevelToken[] {
   while (i < cleaned.length) {
     const ch = cleaned[i]
     if (ch === '(') {
-      if (depth === 0) tokens.push({ type: 'paren' })
+      if (depth === 0) tokens.push(PAREN_TOKEN)
       depth += 1
       i += 1
       continue
@@ -547,13 +678,13 @@ function extractTopLevelTokens(cleaned: string): TopLevelToken[] {
       continue
     }
     if (ch === ',') {
-      tokens.push({ type: 'comma' })
+      tokens.push(COMMA_TOKEN)
       i += 1
       continue
     }
-    if (isWordChar(ch)) {
+    if (isWordCode(cleaned.charCodeAt(i))) {
       const start = i
-      while (i < cleaned.length && isWordChar(cleaned[i])) i += 1
+      while (i < cleaned.length && isWordCode(cleaned.charCodeAt(i))) i += 1
       tokens.push({
         type: 'word',
         value: cleaned.slice(start, i).toLowerCase(),
@@ -661,9 +792,14 @@ function analyzeStatementRisk(cleaned: string, statementIndex: number): WriteRis
   if (verbToken.type !== 'word') return undefined
 
   if (verbToken.value === 'delete' || verbToken.value === 'update') {
-    const hasTopLevelWhere = tokens
-      .slice(verbIdx + 1)
-      .some((token) => token.type === 'word' && !token.dotPrefixed && token.value === 'where')
+    let hasTopLevelWhere = false
+    for (let t = verbIdx + 1; t < tokens.length; t++) {
+      const token = tokens[t]
+      if (token.type === 'word' && !token.dotPrefixed && token.value === 'where') {
+        hasTopLevelWhere = true
+        break
+      }
+    }
     if (!hasTopLevelWhere) {
       if (verbToken.value === 'delete') {
         return {
@@ -683,6 +819,17 @@ function analyzeStatementRisk(cleaned: string, statementIndex: number): WriteRis
   return undefined
 }
 
+// 对已经去噪的语句列表逐条评估风险（供 summarizeWriteScript 复用已去噪结果）。
+function analyzeStrippedStatements(cleanedList: string[]): WriteRiskWarning[] {
+  const warnings: WriteRiskWarning[] = []
+  cleanedList.forEach((cleaned, index) => {
+    if (cleaned.trim() === '') return
+    const warning = analyzeStatementRisk(cleaned, index + 1)
+    if (warning !== undefined) warnings.push(warning)
+  })
+  return warnings
+}
+
 /**
  * 扫描写操作脚本中的高危语句：`DROP`、`TRUNCATE` 以及缺少顶层 `WHERE` 条件的 `DELETE` / `UPDATE`。
  *
@@ -691,14 +838,7 @@ function analyzeStatementRisk(cleaned: string, statementIndex: number): WriteRis
  */
 export function analyzeWriteRisks(sql: string, engine?: SqlEngine): WriteRiskWarning[] {
   const statements = splitSqlStatements(sql.trim(), engine)
-  const warnings: WriteRiskWarning[] = []
-  statements.forEach((statement, index) => {
-    const cleaned = stripSqlNoise(statement, engine)
-    if (cleaned.trim() === '') return
-    const warning = analyzeStatementRisk(cleaned, index + 1)
-    if (warning !== undefined) warnings.push(warning)
-  })
-  return warnings
+  return analyzeStrippedStatements(statements.map((statement) => stripSqlNoise(statement, engine)))
 }
 
 /**
@@ -709,9 +849,11 @@ export function analyzeWriteRisks(sql: string, engine?: SqlEngine): WriteRiskWar
  */
 export function summarizeWriteScript(sql: string, engine?: SqlEngine): string {
   const trimmed = sql.trim()
-  const statements = splitSqlStatements(trimmed, engine)
-    .map((statement) => {
-      const cleaned = stripSqlNoise(statement, engine).replace(/\s+/g, ' ').trim()
+  const rawStatements = splitSqlStatements(trimmed, engine)
+  const cleanedList = rawStatements.map((statement) => stripSqlNoise(statement, engine))
+  const statements = rawStatements
+    .map((statement, index) => {
+      const cleaned = cleanedList[index].replace(/\s+/g, ' ').trim()
       return cleaned !== '' ? cleaned : statement.replace(/\s+/g, ' ').trim()
     })
     .filter((part) => part !== '')
@@ -722,7 +864,8 @@ export function summarizeWriteScript(sql: string, engine?: SqlEngine): string {
     tally.set(keyword, (tally.get(keyword) ?? 0) + 1)
   }
   const lines: string[] = []
-  const risks = analyzeWriteRisks(trimmed, engine)
+  // 复用上面已切分、已去噪的结果，不再重复扫描整段脚本。
+  const risks = analyzeStrippedStatements(cleanedList)
   if (risks.length > 0) {
     lines.push('⚠️ 高危提示：')
     for (const risk of risks.slice(0, MAX_WRITE_RISK_DISPLAY)) {
